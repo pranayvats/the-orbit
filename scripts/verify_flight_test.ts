@@ -320,10 +320,24 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
   missions.update(1 / 60, 1.016, ship1, ship2, [], 2);
   assert.equal(missions.state.ringsP1, 0, 'Flying beside a checkpoint must not award it');
 
-  // Crossing the plane through the opening must count, even on a fast pass.
-  ship1.position.copy(ringCenter).addScaledVector(ringNormal, -6);
+  // Crossing the plane outside the physical opening must not count.
+  const edgeOffset = new THREE.Vector3(1, 0, 0)
+    .addScaledVector(ringNormal, -ringNormal.x)
+    .normalize()
+    .multiplyScalar(10);
+  ship1.position.copy(ringCenter).addScaledVector(ringNormal, 6).add(edgeOffset);
+  missions.update(1 / 60, 1.024, ship1, ship2, [], 2);
+  ship1.position.copy(ringCenter).addScaledVector(ringNormal, -6).add(edgeOffset);
   missions.update(1 / 60, 1.032, ship1, ship2, [], 2);
-  assert.equal(missions.state.ringsP1, 1, 'Crossing the checkpoint plane must award the ring');
+  assert.equal(missions.state.ringsP1, 0, 'Crossing outside the ring opening must not award it');
+
+  // Crossing the plane through the opening must count, even on a fast pass.
+  missions.reset(2);
+  ship1.position.copy(ringCenter).addScaledVector(ringNormal, 6);
+  missions.update(1 / 60, 1.048, ship1, ship2, [], 2);
+  ship1.position.copy(ringCenter).addScaledVector(ringNormal, -6);
+  missions.update(1 / 60, 1.064, ship1, ship2, [], 2);
+  assert.equal(missions.state.ringsP1, 1, 'Crossing the checkpoint plane through the opening must award the ring');
 
   // First capsule is at (78, 271, -58). Both ships pass within pickup range,
   // but P2 passes closer and must receive the single capsule.
