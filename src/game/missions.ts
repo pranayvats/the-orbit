@@ -73,6 +73,28 @@ function distanceToMovementSegmentSquared(
   return point.distanceToSquared(_segment);
 }
 
+/** True only when the ship crosses the checkpoint plane inside the ring opening. */
+function crossesCheckpoint(
+  center: THREE.Vector3,
+  normal: THREE.Vector3,
+  previous: THREE.Vector3,
+  current: THREE.Vector3,
+  radius: number,
+): boolean {
+  const previousSide = _segmentToPoint.copy(previous).sub(center).dot(normal);
+  _segment.copy(current).sub(previous);
+  const currentSide = previousSide + _segment.dot(normal);
+
+  // A path that stays on one side (or runs along the plane) has not passed the ring.
+  if (previousSide * currentSide > 0 || Math.abs(previousSide - currentSide) < 1e-8) {
+    return false;
+  }
+
+  const t = previousSide / (previousSide - currentSide);
+  _segment.multiplyScalar(t).add(previous);
+  return _segment.distanceToSquared(center) <= radius * radius;
+}
+
 export class MissionManager {
   private root = new THREE.Group();
   private rings: RaceRing[] = [];
@@ -384,8 +406,13 @@ export class MissionManager {
     // Check P1 & (if 2P) P2 against their next orbital race ring
     const ring1 = this.rings[this.state.nextRingP1];
     if (
-      distanceToMovementSegmentSquared(ring1.position, this.previousP1, ship1.position) <
-      ring1.radius * ring1.radius
+      crossesCheckpoint(
+        ring1.position,
+        ring1.normal,
+        this.previousP1,
+        ship1.position,
+        ring1.radius,
+      )
     ) {
       this.state.ringsP1 += 1;
       this.state.scoreP1 += 100;
@@ -399,8 +426,13 @@ export class MissionManager {
     if (playerCount === 2) {
       const ring2 = this.rings[this.state.nextRingP2];
       if (
-        distanceToMovementSegmentSquared(ring2.position, this.previousP2, ship2.position) <
-        ring2.radius * ring2.radius
+        crossesCheckpoint(
+          ring2.position,
+          ring2.normal,
+          this.previousP2,
+          ship2.position,
+          ring2.radius,
+        )
       ) {
         this.state.ringsP2 += 1;
         this.state.scoreP2 += 100;
@@ -427,29 +459,47 @@ export class MissionManager {
       cap.group.rotation.y += delta * 1.8;
       cap.group.position.y = cap.position.y + Math.sin(elapsed * 2.2 + i) * 0.65;
 
-      if (
-        distanceToMovementSegmentSquared(cap.group.position, this.previousP1, ship1.position) <
-        6.2 * 6.2
-      ) {
+      const pickupRadiusSq = 6.2 * 6.2;
+      const p1DistanceSq = distanceToMovementSegmentSquared(
+        cap.group.position,
+        this.previousP1,
+        ship1.position,
+      );
+      const p2DistanceSq =
+        playerCount === 2
+          ? distanceToMovementSegmentSquared(
+              cap.group.position,
+              this.previousP2,
+              ship2.position,
+            )
+          : Number.POSITIVE_INFINITY;
+
+      // If both ships reach the same capsule in one frame, award it to the closer
+      // approach. Exact ties alternate by capsule index instead of always favoring P1.
+      const p1WinsTie = i % 2 === 0;
+      const p1Collects =
+        p1DistanceSq < pickupRadiusSq &&
+        (p1DistanceSq < p2DistanceSq - 1e-6 ||
+          (Math.abs(p1DistanceSq - p2DistanceSq) <= 1e-6 && p1WinsTie));
+      const p2Collects =
+        p2DistanceSq < pickupRadiusSq &&
+        (p2DistanceSq < p1DistanceSq - 1e-6 ||
+          (Math.abs(p1DistanceSq - p2DistanceSq) <= 1e-6 && !p1WinsTie));
+
+      if (p1Collects || p2Collects) {
         cap.active = false;
         cap.group.visible = false;
         cap.respawnTimer = 6.5;
-        this.state.capsulesP1 += 1;
-        this.state.scoreP1 += 50;
+        if (p1Collects) {
+          this.state.capsulesP1 += 1;
+          this.state.scoreP1 += 50;
+          eventP1 = 'Data Capsule! +50';
+        } else {
+          this.state.capsulesP2 += 1;
+          this.state.scoreP2 += 50;
+          eventP2 = 'Data Capsule! +50';
+        }
         soundManager.playCapsulePickup();
-        eventP1 = 'Data Capsule! +50';
-      } else if (
-        playerCount === 2 &&
-        distanceToMovementSegmentSquared(cap.group.position, this.previousP2, ship2.position) <
-          6.2 * 6.2
-      ) {
-        cap.active = false;
-        cap.group.visible = false;
-        cap.respawnTimer = 6.5;
-        this.state.capsulesP2 += 1;
-        this.state.scoreP2 += 50;
-        soundManager.playCapsulePickup();
-        eventP2 = 'Data Capsule! +50';
       }
     }
 
