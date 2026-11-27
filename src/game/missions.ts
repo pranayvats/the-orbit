@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createSolarPanelTexture } from './textures';
 import { soundManager } from './sound';
-import type { ShipPhysics } from './physics';
+import { resetShipPhysics, type ShipPhysics } from './physics';
 import type { DebrisItem } from './world';
 
 export interface RaceRing {
@@ -57,6 +57,10 @@ const _tmpVec = new THREE.Vector3();
 const _tmpVec2 = new THREE.Vector3();
 const _segment = new THREE.Vector3();
 const _segmentToPoint = new THREE.Vector3();
+
+// If a pilot strays this far from their active checkpoint, return them to its approach side.
+export const RING_RETURN_DISTANCE = 92;
+export const RING_RETURN_OFFSET = 28;
 
 /** Squared distance from a point to the ship's movement segment for fast-pass pickup checks. */
 function distanceToMovementSegmentSquared(
@@ -403,9 +407,19 @@ export class MissionManager {
       r.p2Marker.rotation.z = -elapsed * 1.8;
     }
 
-    // Check P1 & (if 2P) P2 against their next orbital race ring
+    // Keep each pilot near their current checkpoint. Straying too far returns them
+    // to the approach side of that same ring, like a racing-game checkpoint reset.
     const ring1 = this.rings[this.state.nextRingP1];
+    let returnedP1 = false;
+    if (ship1.position.distanceToSquared(ring1.position) > RING_RETURN_DISTANCE * RING_RETURN_DISTANCE) {
+      const spawn = ring1.position.clone().addScaledVector(ring1.normal, -RING_RETURN_OFFSET);
+      resetShipPhysics(ship1, spawn, ring1.position);
+      this.previousP1.copy(spawn);
+      returnedP1 = true;
+      eventP1 = 'Too far from checkpoint — returned to ring!';
+    }
     if (
+      !returnedP1 &&
       crossesCheckpoint(
         ring1.position,
         ring1.normal,
@@ -425,7 +439,16 @@ export class MissionManager {
 
     if (playerCount === 2) {
       const ring2 = this.rings[this.state.nextRingP2];
+      let returnedP2 = false;
+      if (ship2.position.distanceToSquared(ring2.position) > RING_RETURN_DISTANCE * RING_RETURN_DISTANCE) {
+        const spawn = ring2.position.clone().addScaledVector(ring2.normal, -RING_RETURN_OFFSET);
+        resetShipPhysics(ship2, spawn, ring2.position);
+        this.previousP2.copy(spawn);
+        returnedP2 = true;
+        eventP2 = 'Too far from checkpoint — returned to ring!';
+      }
       if (
+        !returnedP2 &&
         crossesCheckpoint(
           ring2.position,
           ring2.normal,
