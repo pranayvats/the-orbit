@@ -125,7 +125,7 @@ export function updateShipPhysics(
   ship.quaternion.multiply(_qYaw).multiply(_qPitch).multiply(_qRoll).normalize();
 
   // Forward acceleration and braking
-  const activeMaxSpeed = ship.boostRemaining > 0 ? ship.maxSpeed * 1.4 : ship.maxSpeed;
+  const activeMaxSpeed = ship.boostRemaining > 0 ? ship.maxSpeed * 1.12 : ship.maxSpeed;
   const cruiseFloor = 12;
 
   if (input.throttle > 0.02) {
@@ -138,7 +138,7 @@ export function updateShipPhysics(
   }
 
   if (ship.boostRemaining > 0) {
-    ship.speed = Math.max(ship.speed, ship.maxSpeed * 1.25);
+    ship.speed = Math.max(ship.speed, ship.maxSpeed * 1.06);
   }
 
   ship.speed = THREE.MathUtils.clamp(ship.speed, 0, activeMaxSpeed);
