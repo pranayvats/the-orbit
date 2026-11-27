@@ -591,6 +591,7 @@ export class GameEngine {
     const p1RootWasVisible = this.ship1Model.root.visible;
     const p2RootWasVisible = this.ship2Model.root.visible;
     const setOccluders = (model: SpacecraftModel, visible: boolean) => {
+      model.canopyGlass.visible = visible;
       model.cockpitOccluders.forEach((object) => {
         object.visible = visible;
       });
