@@ -30,6 +30,15 @@ const MATCH_DURATION_SECONDS = 180; // 3 minutes
 const _invQuat = new THREE.Quaternion();
 const _relTarget = new THREE.Vector3();
 
+/** Only active matches should pause when the browser tab is hidden. */
+export function shouldAutoPauseForVisibility(
+  hidden: boolean,
+  mode: GameMode,
+  paused: boolean,
+): boolean {
+  return hidden && !paused && (mode === 'mission' || mode === 'flight-test');
+}
+
 export function detectSoftwareWebGL(): boolean {
   try {
     const canvas = document.createElement('canvas');
@@ -170,6 +179,7 @@ export class GameEngine {
     }
 
     window.addEventListener('resize', this.handleResize);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.lastTime = performance.now();
     this.emitHud();
     this.scheduleNextFrame();
@@ -307,6 +317,16 @@ export class GameEngine {
       this.camP2.updateProjectionMatrix();
     }
   }
+
+  private handleVisibilityChange = () => {
+    // Do not let a match run while its tab is hidden. Keep the pause in place
+    // when the player returns so they can resume deliberately.
+    if (shouldAutoPauseForVisibility(document.hidden, this.mode, this.paused)) {
+      this.setPaused(true);
+    }
+    // Avoid a large simulation delta when the tab becomes visible again.
+    this.lastTime = performance.now();
+  };
 
   private handleResize = () => {
     if (this.disposed) return;
@@ -761,6 +781,7 @@ export class GameEngine {
     cancelAnimationFrame(this.rafId);
     clearTimeout(this.timeoutId);
     window.removeEventListener('resize', this.handleResize);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.input.detach();
     this.world.dispose();
     this.missions.dispose();
