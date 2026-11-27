@@ -108,12 +108,14 @@ export function updateShipPhysics(
   }
 
   // Smoothly damped angular rates (pitch, yaw, roll)
-  const targetPitchRate = -input.pitch * 1.55;
-  const targetYawRate = -input.yaw * 1.65;
-  // Combine explicit roll buttons (L1/R1 or Q/E) with subtle natural turn banking
-  const targetRollRate = -input.roll * 2.4 - input.yaw * 0.45;
+  // Wider steering authority: stronger pitch/yaw turns and faster response,
+  // while retaining smooth damping so the ship remains easy to control.
+  const targetPitchRate = -input.pitch * 2.35;
+  const targetYawRate = -input.yaw * 2.5;
+  // Combine explicit roll buttons (L1/R1 or Q/E) with stronger natural turn banking.
+  const targetRollRate = -input.roll * 3.2 - input.yaw * 0.7;
 
-  const rotLambda = 9.0;
+  const rotLambda = 11.5;
   ship.pitchRate = THREE.MathUtils.damp(ship.pitchRate, targetPitchRate, rotLambda, dt);
   ship.yawRate = THREE.MathUtils.damp(ship.yawRate, targetYawRate, rotLambda, dt);
   ship.rollRate = THREE.MathUtils.damp(ship.rollRate, targetRollRate, rotLambda, dt);
