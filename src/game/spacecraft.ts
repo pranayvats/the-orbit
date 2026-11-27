@@ -219,7 +219,7 @@ function buildCrewDragonModel(
     new THREE.Vector2(1.22, -0.52), // PICA-X Heat shield bevel
     new THREE.Vector2(0.0, -0.52),
   ];
-  const capGeo = new THREE.LatheGeometry(capPts, 24);
+  const capGeo = new THREE.LatheGeometry(capPts, 36);
   capGeo.rotateX(-Math.PI / 2);
   disposables.push(capGeo);
   const capsule = new THREE.Mesh(capGeo, whiteHullMat);
@@ -241,7 +241,7 @@ function buildCrewDragonModel(
   root.add(dockRing);
 
   // 3. PICA-X Heat Shield Base Ring
-  const shieldRingGeo = new THREE.CylinderGeometry(1.42, 1.46, 0.24, 24);
+  const shieldRingGeo = new THREE.CylinderGeometry(1.42, 1.46, 0.24, 32);
   shieldRingGeo.rotateX(Math.PI / 2);
   disposables.push(shieldRingGeo);
   const heatShield = new THREE.Mesh(shieldRingGeo, darkCarbonMat);
@@ -249,9 +249,9 @@ function buildCrewDragonModel(
   root.add(heatShield);
 
   // 4. Cylindrical Service Trunk with Wrap-Around Solar Array Panels & 4 Thermal Fins
-  const trunkGeo = new THREE.CylinderGeometry(1.43, 1.43, 2.25, 24);
+  const trunkGeo = new THREE.CylinderGeometry(1.43, 1.43, 2.25, 32);
   trunkGeo.rotateX(Math.PI / 2);
-  const wrapSolarGeo = new THREE.CylinderGeometry(1.45, 1.45, 1.85, 24, 1, true, -Math.PI * 0.35, Math.PI * 0.7);
+  const wrapSolarGeo = new THREE.CylinderGeometry(1.45, 1.45, 1.85, 32, 1, true, -Math.PI * 0.35, Math.PI * 0.7);
   wrapSolarGeo.rotateX(Math.PI / 2);
   const trunkFinGeo = new THREE.BoxGeometry(0.08, 0.42, 2.1);
   disposables.push(trunkGeo, wrapSolarGeo, trunkFinGeo);
@@ -480,7 +480,7 @@ function buildOrionMpcmModel(
     new THREE.Vector2(1.48, -0.08),
     new THREE.Vector2(0.0, -0.08),
   ];
-  const cmGeo = new THREE.LatheGeometry(orionPts, 24);
+  const cmGeo = new THREE.LatheGeometry(orionPts, 36);
   cmGeo.rotateX(-Math.PI / 2);
   disposables.push(cmGeo);
   const crewModule = new THREE.Mesh(cmGeo, crewHullMat);
@@ -488,7 +488,7 @@ function buildOrionMpcmModel(
   root.add(crewModule);
 
   // 2. Avcoat Heat Shield Base & Forward Docking Port
-  const avcoatGeo = new THREE.CylinderGeometry(1.52, 1.62, 0.22, 24);
+  const avcoatGeo = new THREE.CylinderGeometry(1.52, 1.62, 0.22, 32);
   avcoatGeo.rotateX(Math.PI / 2);
   const dockGeo = new THREE.CylinderGeometry(0.45, 0.54, 0.3, 18);
   dockGeo.rotateX(Math.PI / 2);
@@ -508,9 +508,9 @@ function buildOrionMpcmModel(
   root.add(dockRing);
 
   // 3. European Service Module (ESM) Cylinder with Kapton Gold Foil & Structural Bands
-  const esmGeo = new THREE.CylinderGeometry(1.38, 1.38, 2.15, 22);
+  const esmGeo = new THREE.CylinderGeometry(1.38, 1.38, 2.15, 28);
   esmGeo.rotateX(Math.PI / 2);
-  const esmBandGeo = new THREE.CylinderGeometry(1.42, 1.42, 0.22, 22);
+  const esmBandGeo = new THREE.CylinderGeometry(1.42, 1.42, 0.22, 28);
   esmBandGeo.rotateX(Math.PI / 2);
   disposables.push(esmGeo, esmBandGeo);
 
