@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { InputManager, type GamepadLike } from '../src/game/input';
-import { MissionManager } from '../src/game/missions';
+import { MissionManager, RING_RETURN_DISTANCE, RING_RETURN_OFFSET } from '../src/game/missions';
 import {
   createShipPhysics,
   updatePlayerCamera,
@@ -367,6 +367,32 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
   assert.equal(missions.state.scoreP2, 150, 'P2 score includes ring and capsule rewards');
   missions.dispose();
   console.log('[PASS] Checkpoint plane-crossing and closest-ship capsule pickup fairness');
+}
+
+
+ // 9. Straying too far from the active ring returns the pilot behind that ring.
+{
+  const scene = new THREE.Scene();
+  const missions = new MissionManager(scene, 1);
+  missions.setActive(true, 1);
+  const ring = missions.getNextRingPosition(1).clone();
+  const ship1 = createShipPhysics(
+    1,
+    ring.clone().add(new THREE.Vector3(RING_RETURN_DISTANCE + 20, 0, 0)),
+    ring,
+  );
+  const ship2 = createShipPhysics(2, new THREE.Vector3(150, 274, -150), ring);
+  const result = missions.update(1 / 60, 2, ship1, ship2, [], 1);
+
+  assert.ok(
+    Math.abs(ship1.position.distanceTo(ring) - RING_RETURN_OFFSET) < 0.001,
+    'Pilot must be placed at the approach offset behind the active ring',
+  );
+  assert.equal(ship1.speed, 14, 'Return should reset the ship to safe starting speed');
+  assert.equal(missions.state.nextRingP1, 0, 'Returning must not advance the checkpoint');
+  assert.ok(result.eventP1?.includes('returned to ring'), 'Pilot should receive a return notice');
+  missions.dispose();
+  console.log('[PASS] Straying beyond checkpoint distance returns pilot behind the active ring');
 }
 
 console.log('=== ALL UNIT & INTEGRATION TESTS PASSED ===');
