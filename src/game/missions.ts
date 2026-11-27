@@ -55,6 +55,23 @@ export interface MissionStepResult {
 
 const _tmpVec = new THREE.Vector3();
 const _tmpVec2 = new THREE.Vector3();
+const _segment = new THREE.Vector3();
+const _segmentToPoint = new THREE.Vector3();
+
+/** Squared distance from a point to the ship's movement segment for fast-pass pickup checks. */
+function distanceToMovementSegmentSquared(
+  point: THREE.Vector3,
+  previous: THREE.Vector3,
+  current: THREE.Vector3,
+): number {
+  _segment.copy(current).sub(previous);
+  const lengthSq = _segment.lengthSq();
+  if (lengthSq < 1e-8) return point.distanceToSquared(current);
+  _segmentToPoint.copy(point).sub(previous);
+  const t = THREE.MathUtils.clamp(_segmentToPoint.dot(_segment) / lengthSq, 0, 1);
+  _segment.multiplyScalar(t).add(previous);
+  return point.distanceToSquared(_segment);
+}
 
 export class MissionManager {
   private root = new THREE.Group();
@@ -62,6 +79,9 @@ export class MissionManager {
   private capsules: DataCapsule[] = [];
   private satellites: RescueSatellite[] = [];
   private disposables: Array<{ dispose: () => void }> = [];
+  private previousP1 = new THREE.Vector3();
+  private previousP2 = new THREE.Vector3();
+  private hasPreviousPositions = false;
 
   public state: MissionScoreState = this.createInitialState();
 
@@ -105,6 +125,7 @@ export class MissionManager {
   public reset(playerCount: 1 | 2 = this.playerCount) {
     this.playerCount = playerCount;
     this.state = this.createInitialState();
+    this.hasPreviousPositions = false;
 
     this.capsules.forEach((cap) => {
       cap.active = true;
@@ -341,6 +362,18 @@ export class MissionManager {
     let eventP1: string | null = null;
     let eventP2: string | null = null;
 
+    // Keep a short movement segment so fast ships cannot skip pickups or checkpoints
+    // between rendered frames. A large jump means the ship was reset/teleported.
+    if (
+      !this.hasPreviousPositions ||
+      ship1.position.distanceToSquared(this.previousP1) > 900 ||
+      (playerCount === 2 && ship2.position.distanceToSquared(this.previousP2) > 900)
+    ) {
+      this.previousP1.copy(ship1.position);
+      this.previousP2.copy(ship2.position);
+      this.hasPreviousPositions = true;
+    }
+
     // 1. Animate active rings
     for (let i = 0; i < this.rings.length; i++) {
       const r = this.rings[i];
@@ -350,7 +383,10 @@ export class MissionManager {
 
     // Check P1 & (if 2P) P2 against their next orbital race ring
     const ring1 = this.rings[this.state.nextRingP1];
-    if (ship1.position.distanceTo(ring1.position) < ring1.radius) {
+    if (
+      distanceToMovementSegmentSquared(ring1.position, this.previousP1, ship1.position) <
+      ring1.radius * ring1.radius
+    ) {
       this.state.ringsP1 += 1;
       this.state.scoreP1 += 100;
       ship1.boostRemaining = 2.2;
@@ -362,7 +398,10 @@ export class MissionManager {
 
     if (playerCount === 2) {
       const ring2 = this.rings[this.state.nextRingP2];
-      if (ship2.position.distanceTo(ring2.position) < ring2.radius) {
+      if (
+        distanceToMovementSegmentSquared(ring2.position, this.previousP2, ship2.position) <
+        ring2.radius * ring2.radius
+      ) {
         this.state.ringsP2 += 1;
         this.state.scoreP2 += 100;
         ship2.boostRemaining = 2.2;
@@ -388,7 +427,10 @@ export class MissionManager {
       cap.group.rotation.y += delta * 1.8;
       cap.group.position.y = cap.position.y + Math.sin(elapsed * 2.2 + i) * 0.65;
 
-      if (ship1.position.distanceTo(cap.group.position) < 6.2) {
+      if (
+        distanceToMovementSegmentSquared(cap.group.position, this.previousP1, ship1.position) <
+        6.2 * 6.2
+      ) {
         cap.active = false;
         cap.group.visible = false;
         cap.respawnTimer = 6.5;
@@ -396,7 +438,11 @@ export class MissionManager {
         this.state.scoreP1 += 50;
         soundManager.playCapsulePickup();
         eventP1 = 'Data Capsule! +50';
-      } else if (playerCount === 2 && ship2.position.distanceTo(cap.group.position) < 6.2) {
+      } else if (
+        playerCount === 2 &&
+        distanceToMovementSegmentSquared(cap.group.position, this.previousP2, ship2.position) <
+          6.2 * 6.2
+      ) {
         cap.active = false;
         cap.group.visible = false;
         cap.respawnTimer = 6.5;
@@ -508,6 +554,9 @@ export class MissionManager {
         }
       }
     }
+
+    this.previousP1.copy(ship1.position);
+    if (playerCount === 2) this.previousP2.copy(ship2.position);
 
     return { eventP1, eventP2 };
   }
