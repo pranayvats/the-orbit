@@ -586,24 +586,37 @@ export class GameEngine {
     const size = this.renderer.getSize(new THREE.Vector2());
     const w = size.x;
     const h = size.y;
-
     const singleScreen = this.playerCount === 1;
 
+    const p1RootWasVisible = this.ship1Model.root.visible;
+    const p2RootWasVisible = this.ship2Model.root.visible;
+    const setOccluders = (model: SpacecraftModel, visible: boolean) => {
+      model.cockpitOccluders.forEach((object) => {
+        object.visible = visible;
+      });
+    };
+
     if (singleScreen) {
-      // Single-player genuine full-screen viewport
       if (this.camP1.aspect !== w / h) {
         this.camP1.aspect = w / h;
         this.camP1.updateProjectionMatrix();
       }
-      this.ship1Model.canopyGlass.visible = this.ship1.cameraMode !== 'cockpit';
+
+      const p1Cockpit = this.ship1.cameraMode === 'cockpit';
+      setOccluders(this.ship1Model, !p1Cockpit);
+      // Do not render the other ship as a floating cockpit from the solo pilot's seat.
+      if (p1Cockpit) this.ship2Model.root.visible = false;
+
       this.renderer.setViewport(0, 0, w, h);
       this.renderer.setScissor(0, 0, w, h);
       this.renderer.render(this.scene, this.camP1);
-      this.ship1Model.canopyGlass.visible = true;
+
+      setOccluders(this.ship1Model, true);
+      this.ship1Model.root.visible = p1RootWasVisible;
+      this.ship2Model.root.visible = p2RootWasVisible;
       return;
     }
 
-    // Two-player genuine horizontal split-screen
     const halfW = Math.floor(w / 2);
     if (Math.abs(this.camP1.aspect - halfW / h) > 0.001) {
       this.camP1.aspect = halfW / h;
@@ -612,20 +625,31 @@ export class GameEngine {
       this.camP2.updateProjectionMatrix();
     }
 
-    this.ship1Model.canopyGlass.visible = this.ship1.cameraMode !== 'cockpit';
-    this.ship2Model.canopyGlass.visible = true;
+    // Player 1 viewport.
+    const p1Cockpit = this.ship1.cameraMode === 'cockpit';
+    setOccluders(this.ship1Model, !p1Cockpit);
+    if (p1Cockpit) this.ship2Model.root.visible = false;
     this.renderer.setViewport(0, 0, halfW, h);
     this.renderer.setScissor(0, 0, halfW, h);
     this.renderer.render(this.scene, this.camP1);
 
-    this.ship1Model.canopyGlass.visible = true;
-    this.ship2Model.canopyGlass.visible = this.ship2.cameraMode !== 'cockpit';
+    // Restore both ships before preparing Player 2's independent view.
+    setOccluders(this.ship1Model, true);
+    this.ship2Model.root.visible = p2RootWasVisible;
+
+    // Player 2 viewport.
+    const p2Cockpit = this.ship2.cameraMode === 'cockpit';
+    setOccluders(this.ship2Model, !p2Cockpit);
+    if (p2Cockpit) this.ship1Model.root.visible = false;
     this.renderer.setViewport(halfW, 0, w - halfW, h);
     this.renderer.setScissor(halfW, 0, w - halfW, h);
     this.renderer.render(this.scene, this.camP2);
 
-    this.ship1Model.canopyGlass.visible = true;
-    this.ship2Model.canopyGlass.visible = true;
+    // Restore scene visibility for the next frame.
+    setOccluders(this.ship1Model, true);
+    setOccluders(this.ship2Model, true);
+    this.ship1Model.root.visible = p1RootWasVisible;
+    this.ship2Model.root.visible = p2RootWasVisible;
   }
 
   private computeWaypointHint(
