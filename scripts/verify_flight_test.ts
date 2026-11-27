@@ -8,6 +8,7 @@ import {
   updateShipPhysics,
 } from '../src/game/physics';
 import { soundManager } from '../src/game/sound';
+import { shouldAutoPauseForVisibility } from '../src/game/GameEngine';
 
 function makePad(
   index: number,
@@ -52,6 +53,17 @@ function makePad(
 }
 
 console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
+
+// 0. A hidden browser tab pauses active matches, but not menus or finished games.
+{
+  assert.equal(shouldAutoPauseForVisibility(true, 'mission', false), true);
+  assert.equal(shouldAutoPauseForVisibility(true, 'flight-test', false), true);
+  assert.equal(shouldAutoPauseForVisibility(false, 'mission', false), false);
+  assert.equal(shouldAutoPauseForVisibility(true, 'menu', false), false);
+  assert.equal(shouldAutoPauseForVisibility(true, 'results', false), false);
+  assert.equal(shouldAutoPauseForVisibility(true, 'mission', true), false);
+  console.log('[PASS] Hidden-tab auto-pause only affects active, unpaused gameplay');
+}
 
 // 1. Test missing 2nd controller warning (0 controllers and 1 controller)
 {
