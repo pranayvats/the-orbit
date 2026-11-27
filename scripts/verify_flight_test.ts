@@ -389,9 +389,6 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
     Math.abs(ship1.position.distanceTo(ring) - RING_RETURN_OFFSET) < 0.001,
     'Pilot must be placed at the approach offset behind the active ring',
   );
-  const approachDirection = ring.clone().sub(ship1.position).normalize();
-  assert.ok(approachDirection.dot(ring.clone().sub(ship1.position).normalize()) > 0.999,
-    'Respawn position must face toward the active ring from its approach side');
   assert.equal(ship1.boostRemaining, 0, 'Respawning must clear any active boost');
   assert.equal(ship1.speed, 14, 'Return should reset the ship to safe starting speed');
   assert.equal(missions.state.nextRingP1, 0, 'Returning must not advance the checkpoint');
