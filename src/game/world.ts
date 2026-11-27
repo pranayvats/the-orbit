@@ -63,9 +63,9 @@ export function createOrbitalWorld(
   scene.add(hemiLight);
 
   // Distant crisp Solar Disc (realistic angular glare)
-  const sunDiscGeo = new THREE.SphereGeometry(18, 16, 12);
+  const sunDiscGeo = new THREE.SphereGeometry(18, 32, 24);
   const sunDiscMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
-  const sunHaloGeo = new THREE.SphereGeometry(30, 16, 12);
+  const sunHaloGeo = new THREE.SphereGeometry(30, 32, 24);
   const sunHaloMat = new THREE.MeshBasicMaterial({
     color: 0xfef3c7,
     transparent: true,
@@ -81,7 +81,7 @@ export function createOrbitalWorld(
   scene.add(sunHalo);
 
   // 2. Subtle Deep-Space Starfield (pinprick stars with realistic stellar temperatures)
-  const starCount = 2200;
+  const starCount = 3200;
   const starPos = new Float32Array(starCount * 3);
   const starCol = new Float32Array(starCount * 3);
   const starPalette = [
@@ -137,7 +137,7 @@ export function createOrbitalWorld(
     cloudTex,
   );
 
-  const earthGeo = new THREE.SphereGeometry(EARTH_RADIUS, 48, 36);
+  const earthGeo = new THREE.SphereGeometry(EARTH_RADIUS, 96, 64);
   const earthMat = new THREE.MeshStandardMaterial({
     map: earthTex.albedoMap,
     roughnessMap: earthTex.roughnessMap,
@@ -189,7 +189,7 @@ export function createOrbitalWorld(
   earthGroup.add(earthMesh);
 
   // Detailed Orbital Cloud Layer
-  const cloudGeo = new THREE.SphereGeometry(EARTH_RADIUS + 2.5, 36, 28);
+  const cloudGeo = new THREE.SphereGeometry(EARTH_RADIUS + 2.5, 64, 48);
   const cloudMat = new THREE.MeshStandardMaterial({
     map: cloudTex,
     roughness: 0.92,
@@ -203,7 +203,7 @@ export function createOrbitalWorld(
   earthGroup.add(cloudMesh);
 
   // Thin, Crisp Blue Rayleigh Atmospheric Limb (matches NASA orbital photography)
-  const atmosGeo = new THREE.SphereGeometry(EARTH_RADIUS + 8.5, 36, 28);
+  const atmosGeo = new THREE.SphereGeometry(EARTH_RADIUS + 8.5, 64, 48);
   const atmosMat = new THREE.ShaderMaterial({
     uniforms: {
       sunDirection: { value: sunDir.clone() },
