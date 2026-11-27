@@ -430,7 +430,7 @@ export class MissionManager {
     ) {
       this.state.ringsP1 += 1;
       this.state.scoreP1 += 100;
-      ship1.boostRemaining = 2.2;
+      ship1.boostRemaining = 0.9;
       this.state.nextRingP1 = (this.state.nextRingP1 + 1) % this.rings.length;
       this.updateRingMarkers();
       soundManager.playRingPass();
@@ -459,7 +459,7 @@ export class MissionManager {
       ) {
         this.state.ringsP2 += 1;
         this.state.scoreP2 += 100;
-        ship2.boostRemaining = 2.2;
+        ship2.boostRemaining = 0.9;
         this.state.nextRingP2 = (this.state.nextRingP2 + 1) % this.rings.length;
         this.updateRingMarkers();
         soundManager.playRingPass();
