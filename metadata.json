@@ -1,0 +1,6 @@
+{
+  "name": "ORBIT: ISS RESCUE",
+  "description": "A local two-player split-screen 3D space flight and orbital rescue game built with Three.js.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

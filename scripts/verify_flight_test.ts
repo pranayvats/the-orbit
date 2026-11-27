@@ -1,0 +1,298 @@
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { InputManager, type GamepadLike } from '../src/game/input';
+import { MissionManager } from '../src/game/missions';
+import {
+  createShipPhysics,
+  updatePlayerCamera,
+  updateShipPhysics,
+} from '../src/game/physics';
+import { soundManager } from '../src/game/sound';
+
+function makePad(
+  index: number,
+  id: string,
+  opts: {
+    lx?: number;
+    ly?: number;
+    rx?: number;
+    ry?: number;
+    l1?: boolean;
+    r1?: boolean;
+    l2?: number;
+    r2?: number;
+    triangle?: boolean;
+    options?: boolean;
+    dpadUp?: boolean;
+    dpadDown?: boolean;
+    dpadLeft?: boolean;
+    dpadRight?: boolean;
+    cross?: boolean;
+  } = {},
+): GamepadLike {
+  const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
+  if (opts.cross) buttons[0] = { pressed: true, value: 1 };
+  if (opts.triangle) buttons[3] = { pressed: true, value: 1 };
+  if (opts.l1) buttons[4] = { pressed: true, value: 1 };
+  if (opts.r1) buttons[5] = { pressed: true, value: 1 };
+  if (opts.l2 !== undefined) buttons[6] = { pressed: opts.l2 > 0.1, value: opts.l2 };
+  if (opts.r2 !== undefined) buttons[7] = { pressed: opts.r2 > 0.1, value: opts.r2 };
+  if (opts.options) buttons[9] = { pressed: true, value: 1 };
+  if (opts.dpadUp) buttons[12] = { pressed: true, value: 1 };
+  if (opts.dpadDown) buttons[13] = { pressed: true, value: 1 };
+  if (opts.dpadLeft) buttons[14] = { pressed: true, value: 1 };
+  if (opts.dpadRight) buttons[15] = { pressed: true, value: 1 };
+  return {
+    index,
+    id,
+    connected: true,
+    axes: [opts.lx ?? 0, opts.ly ?? 0, opts.rx ?? 0, opts.ry ?? 0],
+    buttons,
+  };
+}
+
+console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
+
+// 1. Test missing 2nd controller warning (0 controllers and 1 controller)
+{
+  const input = new InputManager();
+  const none = input.poll([null, null]);
+  assert.equal(none.missingSecondController, true);
+  assert.ok(none.controllerWarning && none.controllerWarning.length > 0);
+  assert.equal(none.p1Controller.connected, false);
+  assert.equal(none.p2Controller.connected, false);
+
+  const onePad = makePad(0, 'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)');
+  const onlyOne = input.poll([onePad, null]);
+  assert.equal(onlyOne.p1Controller.connected, true);
+  assert.equal(onlyOne.p1Controller.isDualShock, true);
+  assert.equal(onlyOne.p2Controller.connected, false);
+  assert.equal(onlyOne.missingSecondController, true);
+  assert.ok(onlyOne.controllerWarning?.includes('Controller 2 not connected'));
+  console.log('[PASS] Missing 2nd controller detection & DualShock 4 identification');
+}
+
+// 2. Test strict controller index isolation (index 0 -> P1 only, index 1 -> P2 only)
+{
+  const input = new InputManager();
+  const pad0 = makePad(0, 'DualShock 4 Wireless Controller (054c:09cc)', {
+    lx: 0.9,
+    ly: -0.6,
+    r2: 1.0,
+    r1: true,
+    triangle: true,
+  });
+
+  // Only controller 0 active -> P2 must receive ZERO inputs
+  const res1 = input.poll([pad0, null]);
+  assert.ok(res1.p1.yaw > 0.5, 'P1 yaw should respond to pad 0');
+  assert.ok(res1.p1.pitch < -0.3, 'P1 pitch should respond to pad 0');
+  assert.equal(res1.p1.throttle, 1.0, 'P1 R2 throttle should respond to pad 0');
+  assert.equal(res1.p1.roll, 1, 'P1 R1 roll should respond to pad 0');
+  assert.equal(res1.p1.switchCameraPressed, true, 'P1 Triangle should toggle P1 camera');
+
+  assert.equal(res1.p2.yaw, 0, 'P2 yaw must NOT respond to pad 0');
+  assert.equal(res1.p2.pitch, 0, 'P2 pitch must NOT respond to pad 0');
+  assert.equal(res1.p2.throttle, 0, 'P2 throttle must NOT respond to pad 0');
+  assert.equal(res1.p2.roll, 0, 'P2 roll must NOT respond to pad 0');
+  assert.equal(res1.p2.switchCameraPressed, false, 'P2 camera must NOT respond to pad 0');
+
+  // Now controller 1 active with opposite inputs -> P1 must remain isolated
+  const pad1 = makePad(1, 'Sony Interactive Entertainment Wireless Controller', {
+    lx: -0.85,
+    l2: 0.9,
+    l1: true,
+    triangle: true,
+    rx: 0.75,
+  });
+  const res2 = input.poll([null, pad1]);
+  assert.equal(res2.missingSecondController, false);
+  assert.equal(res2.p1.yaw, 0, 'P1 must NOT respond to pad 1');
+  assert.equal(res2.p1.throttle, 0, 'P1 must NOT respond to pad 1');
+  assert.equal(res2.p1.switchCameraPressed, false, 'P1 camera must NOT respond to pad 1');
+
+  assert.ok(res2.p2.yaw < -0.5, 'P2 yaw should respond to pad 1');
+  assert.equal(res2.p2.brake, 0.9, 'P2 L2 brake should respond to pad 1');
+  assert.equal(res2.p2.roll, -1, 'P2 L1 roll should respond to pad 1');
+  assert.ok(res2.p2.lookX > 0.4, 'P2 right stick lookX should respond to pad 1');
+  assert.equal(res2.p2.switchCameraPressed, true, 'P2 Triangle should toggle P2 camera');
+  console.log('[PASS] Controller index 0 -> P1 only & index 1 -> P2 only isolation');
+}
+
+// 3. Test keyboard backup independence (WASD + L-Shift vs Arrows + R-Shift)
+{
+  const input = new InputManager();
+  input.setSyntheticKey('KeyW', true);
+  input.setSyntheticKey('KeyD', true);
+  input.setSyntheticKey('ShiftLeft', true);
+
+  const kbP1 = input.poll([null, null]);
+  assert.equal(kbP1.p1.pitch, -1);
+  assert.equal(kbP1.p1.yaw, 1);
+  assert.equal(kbP1.p1.throttle, 1);
+  assert.equal(kbP1.p2.pitch, 0);
+  assert.equal(kbP1.p2.yaw, 0);
+  assert.equal(kbP1.p2.throttle, 0);
+
+  input.clearAllKeys();
+  input.setSyntheticKey('ArrowUp', true);
+  input.setSyntheticKey('ArrowLeft', true);
+  input.setSyntheticKey('ShiftRight', true);
+
+  const kbP2 = input.poll([null, null]);
+  assert.equal(kbP2.p1.pitch, 0);
+  assert.equal(kbP2.p1.yaw, 0);
+  assert.equal(kbP2.p1.throttle, 0);
+  assert.equal(kbP2.p2.pitch, -1);
+  assert.equal(kbP2.p2.yaw, -1);
+  assert.equal(kbP2.p2.throttle, 1);
+  console.log('[PASS] Keyboard backup isolation (WASD + L-Shift vs Arrows + R-Shift)');
+}
+
+// 4. Test independent spacecraft physics & independent split-screen cameras
+{
+  const issTarget = new THREE.Vector3(0, 274, -70);
+  const ship1 = createShipPhysics(1, new THREE.Vector3(-14, 272, 20), issTarget);
+  const ship2 = createShipPhysics(2, new THREE.Vector3(14, 272, 20), issTarget);
+
+  const cam1 = new THREE.PerspectiveCamera(64, 0.88, 0.25, 2600);
+  const cam2 = new THREE.PerspectiveCamera(64, 0.88, 0.25, 2600);
+
+  const anchor1 = new THREE.Object3D();
+  anchor1.position.set(0, 0.52, -0.55);
+  const ship1Group = new THREE.Group();
+  ship1Group.add(anchor1);
+
+  const anchor2 = new THREE.Object3D();
+  anchor2.position.set(0, 0.52, -0.55);
+  const ship2Group = new THREE.Group();
+  ship2Group.add(anchor2);
+
+  const input = new InputManager();
+  const pad0 = makePad(0, 'DualShock 4', { lx: -0.8, r2: 1.0 });
+  const pad1 = makePad(1, 'DualShock 4', { lx: 0.8, l2: 1.0, triangle: true });
+
+  for (let frame = 0; frame < 30; frame++) {
+    const sampled = input.poll([pad0, pad1]);
+    if (sampled.p1.switchCameraPressed) {
+      ship1.cameraMode = ship1.cameraMode === 'third-person' ? 'cockpit' : 'third-person';
+    }
+    if (sampled.p2.switchCameraPressed) {
+      ship2.cameraMode = ship2.cameraMode === 'third-person' ? 'cockpit' : 'third-person';
+    }
+
+    updateShipPhysics(ship1, sampled.p1, 1 / 60);
+    updateShipPhysics(ship2, sampled.p2, 1 / 60);
+
+    ship1Group.position.copy(ship1.position);
+    ship1Group.quaternion.copy(ship1.quaternion);
+    ship1Group.updateMatrixWorld(true);
+
+    ship2Group.position.copy(ship2.position);
+    ship2Group.quaternion.copy(ship2.quaternion);
+    ship2Group.updateMatrixWorld(true);
+
+    updatePlayerCamera(ship1, cam1, anchor1, 1 / 60);
+    updatePlayerCamera(ship2, cam2, anchor2, 1 / 60);
+  }
+
+  // P1 accelerated, P2 braked
+  assert.ok(ship1.speed > 25, `Expected P1 speed > 25, got ${ship1.speed}`);
+  assert.ok(ship2.speed < 5, `Expected P2 speed < 5, got ${ship2.speed}`);
+  assert.notDeepEqual(
+    ship1.position.toArray().map((n) => Math.round(n)),
+    ship2.position.toArray().map((n) => Math.round(n)),
+  );
+  assert.equal(ship1.cameraMode, 'third-person');
+  assert.equal(ship2.cameraMode, 'cockpit');
+  assert.ok(cam1.position.distanceTo(cam2.position) > 15, 'Split-screen cameras must track separate positions');
+  console.log('[PASS] Independent 6-DOF spacecraft movement, speed divergence, and split-screen camera modes');
+}
+
+// 5. Test Options (buttons[9]) on Controller 0 OR Controller 1 pauses once per press & Escape pauses
+{
+  const input = new InputManager();
+  const pad0Opt = makePad(0, 'DualShock 4', { options: true });
+  const pad1Opt = makePad(1, 'DualShock 4', { options: true });
+  const pad0Idle = makePad(0, 'DualShock 4');
+  const pad1Idle = makePad(1, 'DualShock 4');
+
+  // Holding Options on Controller 0 across multiple frames triggers pausePressed ONLY on first frame
+  const f1 = input.poll([pad0Opt, pad1Idle], 1000);
+  const f2 = input.poll([pad0Opt, pad1Idle], 1200);
+  const f3 = input.poll([pad0Opt, pad1Idle], 1400);
+  assert.equal(f1.pausePressed, true, 'Initial Options press on Controller 0 should trigger pause');
+  assert.equal(f2.pausePressed, false, 'Holding Options on Controller 0 must NOT repeat-toggle');
+  assert.equal(f3.pausePressed, false, 'Holding Options on Controller 0 must NOT repeat-toggle');
+
+  // Release and wait >160ms, then press Options on Controller 1
+  input.poll([pad0Idle, pad1Idle], 1450);
+  const f4 = input.poll([pad0Idle, pad1Opt], 1700);
+  const f5 = input.poll([pad0Idle, pad1Opt], 1950);
+  assert.equal(f4.pausePressed, true, 'Options press on Controller 1 should trigger pause');
+  assert.equal(f5.pausePressed, false, 'Holding Options on Controller 1 must NOT repeat-toggle');
+
+  // Escape key pause toggle
+  input.poll([pad0Idle, pad1Idle], 1980);
+  input.requestPauseToggle();
+  const esc1 = input.poll([pad0Idle, pad1Idle], 2200);
+  const esc2 = input.poll([pad0Idle, pad1Idle], 2400);
+  assert.equal(esc1.pausePressed, true, 'Escape should trigger pause once');
+  assert.equal(esc2.pausePressed, false, 'Next frame without Escape must not repeat pause');
+  console.log('[PASS] Options button (Controller 0 & 1) edge-trigger/debounce and Escape pause');
+}
+
+// 6. Test SoundManager volume clamping and persistence (0% - 100%)
+{
+  assert.equal(soundManager.getVolume(), 75);
+  soundManager.setVolume(42);
+  assert.equal(soundManager.getVolume(), 42);
+  soundManager.setVolume(150);
+  assert.equal(soundManager.getVolume(), 100);
+  soundManager.setVolume(-20);
+  assert.equal(soundManager.getVolume(), 0);
+  soundManager.setVolume(75);
+  assert.equal(soundManager.getVolume(), 75);
+  console.log('[PASS] SoundManager 0%-100% clamping and persistence');
+}
+
+// 7. Test MissionManager in 1P mode ignores ship2 completely
+{
+  const noopCtx = {
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    fillRect: () => {},
+    strokeRect: () => {},
+    beginPath: () => {},
+    moveTo: () => {},
+    lineTo: () => {},
+    stroke: () => {},
+    arc: () => {},
+    fill: () => {},
+    createLinearGradient: () => ({ addColorStop: () => {} }),
+  };
+  (globalThis as Record<string, unknown>).document = {
+    createElement: () => ({
+      width: 256,
+      height: 256,
+      getContext: () => noopCtx,
+    }),
+  };
+
+  const scene = new THREE.Scene();
+  const missions = new MissionManager(scene, 1);
+  missions.setActive(true, 1);
+
+  const ship1 = createShipPhysics(1, new THREE.Vector3(0, 274, 16), new THREE.Vector3(0, 274, -22));
+  // Place ship2 right inside ring 0 (0, 274, -22) and capsule 0 (-18, 274, -4)
+  const ship2 = createShipPhysics(2, new THREE.Vector3(0, 274, -22), new THREE.Vector3(0, 274, -70));
+
+  const step = missions.update(0.016, 1.0, ship1, ship2, [], 1);
+  assert.equal(step.eventP2, null, '1P mode must produce no P2 mission events');
+  assert.equal(missions.state.scoreP2, 0, '1P mode must keep P2 score at 0 even if ship2 overlaps ring');
+  assert.equal(missions.state.ringsP2, 0, '1P mode must ignore ship2 rings');
+  console.log('[PASS] MissionManager 1P mode ignores Player 2 completely');
+}
+
+console.log('=== ALL UNIT & INTEGRATION TESTS PASSED ===');

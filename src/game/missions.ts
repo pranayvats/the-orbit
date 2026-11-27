@@ -1,0 +1,522 @@
+import * as THREE from 'three';
+import { createSolarPanelTexture } from './textures';
+import { soundManager } from './sound';
+import type { ShipPhysics } from './physics';
+import type { DebrisItem } from './world';
+
+export interface RaceRing {
+  group: THREE.Group;
+  position: THREE.Vector3;
+  normal: THREE.Vector3;
+  p1Marker: THREE.Mesh;
+  p2Marker: THREE.Mesh;
+  radius: number;
+}
+
+export interface DataCapsule {
+  group: THREE.Group;
+  position: THREE.Vector3;
+  active: boolean;
+  respawnTimer: number;
+}
+
+export interface RescueSatellite {
+  group: THREE.Group;
+  basePos: THREE.Vector3;
+  beacon: THREE.Mesh;
+  beaconMat: THREE.MeshBasicMaterial;
+  needsRescue: boolean;
+  respawnTimer: number;
+  p1Progress: number;
+  p2Progress: number;
+}
+
+export interface MissionScoreState {
+  scoreP1: number;
+  scoreP2: number;
+  capsulesP1: number;
+  capsulesP2: number;
+  satellitesP1: number;
+  satellitesP2: number;
+  ringsP1: number;
+  ringsP2: number;
+  debrisHitsP1: number;
+  debrisHitsP2: number;
+  nextRingP1: number;
+  nextRingP2: number;
+  rescuingProgressP1: number;
+  rescuingProgressP2: number;
+}
+
+export interface MissionStepResult {
+  eventP1: string | null;
+  eventP2: string | null;
+}
+
+const _tmpVec = new THREE.Vector3();
+const _tmpVec2 = new THREE.Vector3();
+
+export class MissionManager {
+  private root = new THREE.Group();
+  private rings: RaceRing[] = [];
+  private capsules: DataCapsule[] = [];
+  private satellites: RescueSatellite[] = [];
+  private disposables: Array<{ dispose: () => void }> = [];
+
+  public state: MissionScoreState = this.createInitialState();
+
+  constructor(scene: THREE.Scene, maxAnisotropy: number) {
+    scene.add(this.root);
+    this.buildRings();
+    this.buildCapsules();
+    this.buildSatellites(maxAnisotropy);
+    this.root.visible = false;
+  }
+
+  private createInitialState(): MissionScoreState {
+    return {
+      scoreP1: 0,
+      scoreP2: 0,
+      capsulesP1: 0,
+      capsulesP2: 0,
+      satellitesP1: 0,
+      satellitesP2: 0,
+      ringsP1: 0,
+      ringsP2: 0,
+      debrisHitsP1: 0,
+      debrisHitsP2: 0,
+      nextRingP1: 0,
+      nextRingP2: 0,
+      rescuingProgressP1: 0,
+      rescuingProgressP2: 0,
+    };
+  }
+
+  private playerCount: 1 | 2 = 2;
+
+  public setActive(active: boolean, playerCount: 1 | 2 = 2) {
+    this.playerCount = playerCount;
+    this.root.visible = active;
+    if (active) {
+      this.reset(playerCount);
+    }
+  }
+
+  public reset(playerCount: 1 | 2 = this.playerCount) {
+    this.playerCount = playerCount;
+    this.state = this.createInitialState();
+
+    this.capsules.forEach((cap) => {
+      cap.active = true;
+      cap.respawnTimer = 0;
+      cap.group.visible = true;
+    });
+
+    this.satellites.forEach((sat) => {
+      sat.needsRescue = true;
+      sat.respawnTimer = 0;
+      sat.p1Progress = 0;
+      sat.p2Progress = 0;
+      sat.beaconMat.color.setHex(0xf59e0b); // Amber distress
+    });
+
+    this.updateRingMarkers();
+  }
+
+  private buildRings() {
+    // 8 orbital checkpoints forming an approachable 3D circuit around Earth's sunlit limb & ISS
+    const waypoints = [
+      new THREE.Vector3(0, 274, -22),
+      new THREE.Vector3(44, 278, -55),
+      new THREE.Vector3(68, 272, -108),
+      new THREE.Vector3(36, 266, -155),
+      new THREE.Vector3(-24, 268, -162),
+      new THREE.Vector3(-68, 276, -118),
+      new THREE.Vector3(-56, 282, -62),
+      new THREE.Vector3(-22, 276, -24),
+    ];
+
+    const ringGeo = new THREE.TorusGeometry(9.5, 0.24, 10, 32);
+    const ringMat = new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      roughness: 0.35,
+      metalness: 0.82,
+    });
+    const innerGlowGeo = new THREE.TorusGeometry(9.1, 0.08, 8, 32);
+    const innerGlowMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.4,
+    });
+    const p1MarkerGeo = new THREE.TorusGeometry(10.3, 0.18, 8, 32);
+    const p1MarkerMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    const p2MarkerGeo = new THREE.TorusGeometry(10.9, 0.18, 8, 32);
+    const p2MarkerMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+
+    this.disposables.push(
+      ringGeo,
+      ringMat,
+      innerGlowGeo,
+      innerGlowMat,
+      p1MarkerGeo,
+      p1MarkerMat,
+      p2MarkerGeo,
+      p2MarkerMat,
+    );
+
+    for (let i = 0; i < waypoints.length; i++) {
+      const pos = waypoints[i];
+      const nextPos = waypoints[(i + 1) % waypoints.length];
+      const normal = nextPos.clone().sub(pos).normalize();
+
+      const group = new THREE.Group();
+      group.position.copy(pos);
+      group.lookAt(nextPos);
+
+      const mainRing = new THREE.Mesh(ringGeo, ringMat);
+      const innerGlow = new THREE.Mesh(innerGlowGeo, innerGlowMat);
+      const p1Marker = new THREE.Mesh(p1MarkerGeo, p1MarkerMat);
+      const p2Marker = new THREE.Mesh(p2MarkerGeo, p2MarkerMat);
+      p1Marker.visible = false;
+      p2Marker.visible = false;
+
+      group.add(mainRing, innerGlow, p1Marker, p2Marker);
+      this.root.add(group);
+
+      this.rings.push({
+        group,
+        position: pos.clone(),
+        normal,
+        p1Marker,
+        p2Marker,
+        radius: 10.5,
+      });
+    }
+  }
+
+  private buildCapsules() {
+    // Realistic scientific CubeSat / orbital telemetry return canister
+    const coreGeo = new THREE.CylinderGeometry(0.9, 0.9, 2.2, 12);
+    const collarGeo = new THREE.TorusGeometry(1.5, 0.1, 8, 20);
+    const coreMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.3,
+      metalness: 0.78,
+    });
+    const collarMat = new THREE.MeshStandardMaterial({
+      color: 0xd99b26,
+      roughness: 0.25,
+      metalness: 0.88,
+    });
+    const beaconGeo = new THREE.SphereGeometry(0.32, 8, 8);
+    const beaconMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+    this.disposables.push(coreGeo, collarGeo, coreMat, collarMat, beaconGeo, beaconMat);
+
+    const positions = [
+      new THREE.Vector3(-18, 274, -4),
+      new THREE.Vector3(18, 274, -4),
+      new THREE.Vector3(28, 277, -38),
+      new THREE.Vector3(-28, 277, -38),
+      new THREE.Vector3(56, 275, -82),
+      new THREE.Vector3(-56, 275, -82),
+      new THREE.Vector3(52, 268, -132),
+      new THREE.Vector3(-52, 268, -132),
+      new THREE.Vector3(8, 267, -158),
+      new THREE.Vector3(-8, 282, -92),
+      new THREE.Vector3(15, 284, -72),
+      new THREE.Vector3(-38, 271, -140),
+      new THREE.Vector3(38, 280, -102),
+      new THREE.Vector3(0, 264, -110),
+    ];
+
+    for (const pos of positions) {
+      const group = new THREE.Group();
+      group.position.copy(pos);
+
+      const core = new THREE.Mesh(coreGeo, coreMat);
+      const collar = new THREE.Mesh(collarGeo, collarMat);
+      collar.rotation.x = Math.PI / 3;
+      const led = new THREE.Mesh(beaconGeo, beaconMat);
+      led.position.set(0, 1.35, 0);
+      group.add(core, collar, led);
+      this.root.add(group);
+
+      this.capsules.push({
+        group,
+        position: pos.clone(),
+        active: true,
+        respawnTimer: 0,
+      });
+    }
+  }
+
+  private buildSatellites(maxAnisotropy: number) {
+    const solarTex = createSolarPanelTexture('orion', maxAnisotropy);
+    this.disposables.push(solarTex);
+
+    const busGeo = new THREE.CylinderGeometry(1.1, 1.1, 2.7, 14);
+    const dishGeo = new THREE.ConeGeometry(1.25, 0.55, 16, 1, true);
+    const wingGeo = new THREE.BoxGeometry(5.4, 0.06, 1.75);
+    const beaconGeo = new THREE.SphereGeometry(0.45, 10, 10);
+
+    const busMat = new THREE.MeshStandardMaterial({
+      color: 0xd99b26,
+      roughness: 0.25,
+      metalness: 0.88,
+    });
+    const dishMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.35,
+      metalness: 0.65,
+      side: THREE.DoubleSide,
+    });
+    const wingMat = new THREE.MeshStandardMaterial({
+      map: solarTex,
+      color: 0xffffff,
+      roughness: 0.22,
+      metalness: 0.52,
+    });
+
+    this.disposables.push(busGeo, dishGeo, wingGeo, beaconGeo, busMat, dishMat, wingMat);
+
+    const locations = [
+      new THREE.Vector3(-42, 279, -46),
+      new THREE.Vector3(48, 272, -96),
+      new THREE.Vector3(-12, 265, -148),
+      new THREE.Vector3(24, 286, -68),
+    ];
+
+    for (const basePos of locations) {
+      const group = new THREE.Group();
+      group.position.copy(basePos);
+
+      const bus = new THREE.Mesh(busGeo, busMat);
+      const dish = new THREE.Mesh(dishGeo, dishMat);
+      dish.position.set(0, 1.75, 0);
+      dish.rotation.x = Math.PI;
+
+      const wingL = new THREE.Mesh(wingGeo, wingMat);
+      wingL.position.set(-3.8, 0, 0);
+      const wingR = new THREE.Mesh(wingGeo, wingMat);
+      wingR.position.set(3.8, 0, 0);
+
+      const beaconMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+      this.disposables.push(beaconMat);
+      const beacon = new THREE.Mesh(beaconGeo, beaconMat);
+      beacon.position.set(0, -1.9, 0);
+
+      group.add(bus, dish, wingL, wingR, beacon);
+      this.root.add(group);
+
+      this.satellites.push({
+        group,
+        basePos: basePos.clone(),
+        beacon,
+        beaconMat,
+        needsRescue: true,
+        respawnTimer: 0,
+        p1Progress: 0,
+        p2Progress: 0,
+      });
+    }
+  }
+
+  private updateRingMarkers() {
+    for (let i = 0; i < this.rings.length; i++) {
+      this.rings[i].p1Marker.visible = i === this.state.nextRingP1;
+      this.rings[i].p2Marker.visible =
+        this.playerCount === 2 && i === this.state.nextRingP2;
+    }
+  }
+
+  public getNextRingPosition(playerId: 1 | 2): THREE.Vector3 {
+    const idx = playerId === 1 ? this.state.nextRingP1 : this.state.nextRingP2;
+    return this.rings[idx].position;
+  }
+
+  public update(
+    delta: number,
+    elapsed: number,
+    ship1: ShipPhysics,
+    ship2: ShipPhysics,
+    debris: DebrisItem[],
+    playerCount: 1 | 2 = this.playerCount,
+  ): MissionStepResult {
+    let eventP1: string | null = null;
+    let eventP2: string | null = null;
+
+    // 1. Animate active rings
+    for (let i = 0; i < this.rings.length; i++) {
+      const r = this.rings[i];
+      r.p1Marker.rotation.z = elapsed * 1.8;
+      r.p2Marker.rotation.z = -elapsed * 1.8;
+    }
+
+    // Check P1 & (if 2P) P2 against their next orbital race ring
+    const ring1 = this.rings[this.state.nextRingP1];
+    if (ship1.position.distanceTo(ring1.position) < ring1.radius) {
+      this.state.ringsP1 += 1;
+      this.state.scoreP1 += 100;
+      ship1.boostRemaining = 2.2;
+      this.state.nextRingP1 = (this.state.nextRingP1 + 1) % this.rings.length;
+      this.updateRingMarkers();
+      soundManager.playRingPass();
+      eventP1 = 'Orbital Ring! +100';
+    }
+
+    if (playerCount === 2) {
+      const ring2 = this.rings[this.state.nextRingP2];
+      if (ship2.position.distanceTo(ring2.position) < ring2.radius) {
+        this.state.ringsP2 += 1;
+        this.state.scoreP2 += 100;
+        ship2.boostRemaining = 2.2;
+        this.state.nextRingP2 = (this.state.nextRingP2 + 1) % this.rings.length;
+        this.updateRingMarkers();
+        soundManager.playRingPass();
+        eventP2 = 'Orbital Ring! +100';
+      }
+    }
+
+    // 2. Data Capsules (spin + pickup + respawn)
+    for (let i = 0; i < this.capsules.length; i++) {
+      const cap = this.capsules[i];
+      if (!cap.active) {
+        cap.respawnTimer -= delta;
+        if (cap.respawnTimer <= 0) {
+          cap.active = true;
+          cap.group.visible = true;
+        }
+        continue;
+      }
+
+      cap.group.rotation.y += delta * 1.8;
+      cap.group.position.y = cap.position.y + Math.sin(elapsed * 2.2 + i) * 0.65;
+
+      if (ship1.position.distanceTo(cap.group.position) < 6.2) {
+        cap.active = false;
+        cap.group.visible = false;
+        cap.respawnTimer = 6.5;
+        this.state.capsulesP1 += 1;
+        this.state.scoreP1 += 50;
+        soundManager.playCapsulePickup();
+        eventP1 = 'Data Capsule! +50';
+      } else if (playerCount === 2 && ship2.position.distanceTo(cap.group.position) < 6.2) {
+        cap.active = false;
+        cap.group.visible = false;
+        cap.respawnTimer = 6.5;
+        this.state.capsulesP2 += 1;
+        this.state.scoreP2 += 50;
+        soundManager.playCapsulePickup();
+        eventP2 = 'Data Capsule! +50';
+      }
+    }
+
+    // 3. Satellite Rescue (fly close for 1.0s to repair)
+    this.state.rescuingProgressP1 = 0;
+    this.state.rescuingProgressP2 = 0;
+
+    for (let i = 0; i < this.satellites.length; i++) {
+      const sat = this.satellites[i];
+      sat.group.position.y = sat.basePos.y + Math.sin(elapsed * 1.1 + i * 2) * 0.8;
+
+      if (!sat.needsRescue) {
+        sat.group.rotation.z = THREE.MathUtils.damp(sat.group.rotation.z, 0, 4, delta);
+        sat.group.rotation.y += delta * 0.35;
+        sat.respawnTimer -= delta;
+        if (sat.respawnTimer <= 0) {
+          sat.needsRescue = true;
+          sat.beaconMat.color.setHex(0xf59e0b);
+        }
+        continue;
+      }
+
+      // Damaged satellite tumbles gently and blinks amber
+      sat.group.rotation.z = Math.sin(elapsed * 1.6 + i) * 0.38;
+      sat.group.rotation.x = Math.cos(elapsed * 1.2 + i) * 0.22;
+      const blink = Math.sin(elapsed * 7 + i) > 0;
+      sat.beaconMat.color.setHex(blink ? 0xf59e0b : 0x78350f);
+
+      const d1 = ship1.position.distanceTo(sat.group.position);
+      if (d1 < 11.5) {
+        sat.p1Progress = Math.min(1, sat.p1Progress + delta * 1.0);
+        this.state.rescuingProgressP1 = Math.max(this.state.rescuingProgressP1, sat.p1Progress);
+        if (sat.p1Progress >= 1) {
+          sat.needsRescue = false;
+          sat.p1Progress = 0;
+          sat.p2Progress = 0;
+          sat.respawnTimer = 11.0;
+          sat.beaconMat.color.setHex(0x10b981);
+          this.state.satellitesP1 += 1;
+          this.state.scoreP1 += 150;
+          soundManager.playSatelliteRescue();
+          eventP1 = 'Satellite Rescued! +150';
+        }
+      } else {
+        sat.p1Progress = Math.max(0, sat.p1Progress - delta * 0.5);
+      }
+
+      if (playerCount === 2) {
+        const d2 = ship2.position.distanceTo(sat.group.position);
+        if (sat.needsRescue && d2 < 11.5) {
+          sat.p2Progress = Math.min(1, sat.p2Progress + delta * 1.0);
+          this.state.rescuingProgressP2 = Math.max(this.state.rescuingProgressP2, sat.p2Progress);
+          if (sat.p2Progress >= 1) {
+            sat.needsRescue = false;
+            sat.p1Progress = 0;
+            sat.p2Progress = 0;
+            sat.respawnTimer = 11.0;
+            sat.beaconMat.color.setHex(0x10b981);
+            this.state.satellitesP2 += 1;
+            this.state.scoreP2 += 150;
+            soundManager.playSatelliteRescue();
+            eventP2 = 'Satellite Rescued! +150';
+          }
+        } else {
+          sat.p2Progress = Math.max(0, sat.p2Progress - delta * 0.5);
+        }
+      }
+    }
+
+    // 4. Space Debris Avoidance (friendly shield bounce, no violence)
+    for (let i = 0; i < debris.length; i++) {
+      const d = debris[i];
+      const hitDist = d.hitRadius + 2.2;
+
+      if (ship1.shieldCooldown <= 0) {
+        _tmpVec.copy(ship1.position).sub(d.mesh.position);
+        const dist = _tmpVec.length();
+        if (dist < hitDist && dist > 0.001) {
+          _tmpVec.divideScalar(dist);
+          ship1.position.addScaledVector(_tmpVec, hitDist - dist + 1.4);
+          ship1.speed = Math.max(8, ship1.speed * 0.55);
+          ship1.shieldCooldown = 2.2;
+          this.state.debrisHitsP1 += 1;
+          this.state.scoreP1 = Math.max(0, this.state.scoreP1 - 25);
+          soundManager.playShieldBump();
+          eventP1 = 'Shield Bump! -25';
+        }
+      }
+
+      if (playerCount === 2 && ship2.shieldCooldown <= 0) {
+        _tmpVec2.copy(ship2.position).sub(d.mesh.position);
+        const dist = _tmpVec2.length();
+        if (dist < hitDist && dist > 0.001) {
+          _tmpVec2.divideScalar(dist);
+          ship2.position.addScaledVector(_tmpVec2, hitDist - dist + 1.4);
+          ship2.speed = Math.max(8, ship2.speed * 0.55);
+          ship2.shieldCooldown = 2.2;
+          this.state.debrisHitsP2 += 1;
+          this.state.scoreP2 = Math.max(0, this.state.scoreP2 - 25);
+          soundManager.playShieldBump();
+          eventP2 = 'Shield Bump! -25';
+        }
+      }
+    }
+
+    return { eventP1, eventP2 };
+  }
+
+  public dispose() {
+    this.disposables.forEach((d) => d.dispose());
+  }
+}

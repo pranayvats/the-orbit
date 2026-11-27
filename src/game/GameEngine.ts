@@ -1,0 +1,752 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { InputManager } from './input';
+import { MissionManager } from './missions';
+import { ThrusterParticleSystem } from './particles';
+import {
+  createShipPhysics,
+  getShipAltitudeKm,
+  resetShipPhysics,
+  updatePlayerCamera,
+  updateShipPhysics,
+  type ShipPhysics,
+} from './physics';
+import { soundManager } from './sound';
+import { createSpacecraftModel, type SpacecraftModel } from './spacecraft';
+import type {
+  GameMode,
+  HudSnapshot,
+  MenuNavigationInput,
+  PlayerCount,
+  PlayerState,
+} from './types';
+import { createOrbitalWorld, ISS_POSITION, type OrbitalWorld } from './world';
+
+const P1_SPAWN = new THREE.Vector3(-12, 274, 16);
+const P1_SOLO_SPAWN = new THREE.Vector3(0, 274, 16);
+const P2_SPAWN = new THREE.Vector3(12, 274, 16);
+const MATCH_DURATION_SECONDS = 180; // 3 minutes
+
+const _invQuat = new THREE.Quaternion();
+const _relTarget = new THREE.Vector3();
+
+export function detectSoftwareWebGL(): boolean {
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(param));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+  } catch {
+    return true;
+  }
+}
+
+export class GameEngine {
+  private container: HTMLElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camP1: THREE.PerspectiveCamera;
+  private camP2: THREE.PerspectiveCamera;
+  private world: OrbitalWorld;
+  private missions: MissionManager;
+  private ship1Model: SpacecraftModel;
+  private ship2Model: SpacecraftModel;
+  private particles1: ThrusterParticleSystem;
+  private particles2: ThrusterParticleSystem;
+  private ship1: ShipPhysics;
+  private ship2: ShipPhysics;
+  private input: InputManager;
+  private isSoftwareGl: boolean;
+  private envTexture: THREE.Texture;
+
+  private mode: GameMode = 'menu';
+  private activePlayMode: 'flight-test' | 'mission' = 'mission';
+  private playerCount: PlayerCount = 2;
+  private paused = false;
+  private elapsed = 0;
+  private timeRemaining = MATCH_DURATION_SECONDS;
+  private winner: 1 | 2 | 'tie' | null = null;
+  private eventP1: string | null = null;
+  private eventP2: string | null = null;
+  private eventTimerP1 = 0;
+  private eventTimerP2 = 0;
+
+  private rafId = 0;
+  private timeoutId = 0;
+  private disposed = false;
+  private lastTime = 0;
+  private hudAcc = 0;
+  private fpsSamples = 0;
+  private fpsAcc = 0;
+  private currentFps = 60;
+  private onHudUpdate: (snapshot: HudSnapshot) => void;
+  private onMenuNav?: (nav: MenuNavigationInput) => void;
+  private onContextLostCb?: () => void;
+
+  constructor(
+    container: HTMLElement,
+    onHudUpdate: (snapshot: HudSnapshot) => void,
+    onContextLost?: () => void,
+    onMenuNav?: (nav: MenuNavigationInput) => void,
+  ) {
+    this.container = container;
+    this.onHudUpdate = onHudUpdate;
+    this.onContextLostCb = onContextLost;
+    this.onMenuNav = onMenuNav;
+    this.isSoftwareGl = detectSoftwareWebGL();
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: !this.isSoftwareGl,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.setPixelRatio(
+      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5),
+    );
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.setScissorTest(true);
+
+    const w = Math.max(container.clientWidth, 320);
+    const h = Math.max(container.clientHeight, 240);
+    this.renderer.setSize(w, h);
+    this.renderer.domElement.style.display = 'block';
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
+
+    this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.onContextLostCb?.();
+    });
+
+    container.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x010205);
+
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const roomEnv = new RoomEnvironment();
+    this.envTexture = pmrem.fromScene(roomEnv, 0.04).texture;
+    this.scene.environment = this.envTexture;
+    roomEnv.dispose();
+    pmrem.dispose();
+
+    const maxAnisotropy = Math.min(
+      8,
+      this.renderer.capabilities.getMaxAnisotropy() || 1,
+    );
+
+    const halfW = Math.floor(w / 2);
+    this.camP1 = new THREE.PerspectiveCamera(64, halfW / h, 0.25, 2600);
+    this.camP2 = new THREE.PerspectiveCamera(64, (w - halfW) / h, 0.25, 2600);
+
+    this.world = createOrbitalWorld(this.scene, this.isSoftwareGl, maxAnisotropy);
+    this.missions = new MissionManager(this.scene, maxAnisotropy);
+
+    this.ship1Model = createSpacecraftModel(1, this.isSoftwareGl, maxAnisotropy);
+    this.ship2Model = createSpacecraftModel(2, this.isSoftwareGl, maxAnisotropy);
+    this.scene.add(this.ship1Model.root);
+    this.scene.add(this.ship2Model.root);
+
+    this.particles1 = new ThrusterParticleSystem(this.scene, 0x7dd3fc);
+    this.particles2 = new ThrusterParticleSystem(this.scene, 0xfdba74);
+
+    this.ship1 = createShipPhysics(1, P1_SPAWN, ISS_POSITION);
+    this.ship2 = createShipPhysics(2, P2_SPAWN, ISS_POSITION);
+
+    this.syncShipMeshes(0, 0, 0, 0, 0);
+
+    this.input = new InputManager();
+    this.input.attach();
+
+    if (!this.isSoftwareGl) {
+      this.renderer.compile(this.scene, this.camP1);
+    }
+
+    window.addEventListener('resize', this.handleResize);
+    this.lastTime = performance.now();
+    this.emitHud();
+    this.scheduleNextFrame();
+  }
+
+  public setMenuNavHandler(cb: (nav: MenuNavigationInput) => void) {
+    this.onMenuNav = cb;
+  }
+
+  public setPlayerCount(count: PlayerCount) {
+    this.playerCount = count;
+    this.updateViewportAspects();
+    this.emitHud();
+  }
+
+  public startGame(
+    playerCount: PlayerCount,
+    playMode: 'flight-test' | 'mission',
+  ) {
+    soundManager.unlockAudio();
+    this.playerCount = playerCount;
+    this.activePlayMode = playMode;
+    this.mode = playMode;
+    this.paused = false;
+    this.elapsed = 0;
+    this.timeRemaining = MATCH_DURATION_SECONDS;
+    this.winner = null;
+
+    this.ship2Model.root.visible = playerCount === 2;
+    this.particles1.reset();
+    this.particles2.reset();
+    this.particles2.setVisible(playerCount === 2);
+
+    if (playMode === 'mission') {
+      this.missions.setActive(true, playerCount);
+      this.eventP1 = 'Rescue Match Started!';
+      this.eventP2 = playerCount === 2 ? 'Rescue Match Started!' : null;
+      this.eventTimerP1 = 2.5;
+      this.eventTimerP2 = playerCount === 2 ? 2.5 : 0;
+      const target1 = this.missions.getNextRingPosition(1);
+      const target2 = this.missions.getNextRingPosition(2);
+      resetShipPhysics(
+        this.ship1,
+        playerCount === 1 ? P1_SOLO_SPAWN : P1_SPAWN,
+        target1,
+      );
+      resetShipPhysics(this.ship2, P2_SPAWN, target2);
+    } else {
+      this.missions.setActive(false, playerCount);
+      this.eventP1 = null;
+      this.eventP2 = null;
+      this.eventTimerP1 = 0;
+      this.eventTimerP2 = 0;
+      resetShipPhysics(
+        this.ship1,
+        playerCount === 1 ? P1_SOLO_SPAWN : P1_SPAWN,
+        ISS_POSITION,
+      );
+      resetShipPhysics(this.ship2, P2_SPAWN, ISS_POSITION);
+    }
+
+    this.ship1.cameraMode = 'third-person';
+    this.ship2.cameraMode = 'third-person';
+    this.updateViewportAspects();
+    this.syncShipMeshes(0, 0, 0, 0, 0);
+    soundManager.playMatchStart();
+    this.emitHud();
+  }
+
+  public startFlightTest(playerCount: PlayerCount = this.playerCount) {
+    this.startGame(playerCount, 'flight-test');
+  }
+
+  public startMissionMatch(playerCount: PlayerCount = this.playerCount) {
+    this.startGame(playerCount, 'mission');
+  }
+
+  public restartMatch() {
+    this.startGame(this.playerCount, this.activePlayMode);
+  }
+
+  public returnToMenu() {
+    this.mode = 'menu';
+    this.paused = false;
+    this.winner = null;
+    this.missions.setActive(false, this.playerCount);
+    this.ship2Model.root.visible = this.playerCount === 2;
+    this.particles1.reset();
+    this.particles2.reset();
+    this.particles2.setVisible(this.playerCount === 2);
+    soundManager.updateEngineAndMusic(0, false);
+    this.updateViewportAspects();
+    this.emitHud();
+  }
+
+  public togglePause() {
+    if (this.mode === 'menu' || this.mode === 'results') return;
+    this.paused = !this.paused;
+    if (this.paused) {
+      soundManager.updateEngineAndMusic(0, false);
+    }
+    this.emitHud();
+  }
+
+  public setPaused(paused: boolean) {
+    if (this.mode === 'menu' || this.mode === 'results') return;
+    this.paused = paused;
+    if (this.paused) {
+      soundManager.updateEngineAndMusic(0, false);
+    }
+    this.emitHud();
+  }
+
+  public setVolume(percent: number) {
+    soundManager.unlockAudio();
+    soundManager.setVolume(percent);
+    this.emitHud();
+  }
+
+  public toggleCamera(playerId: 1 | 2) {
+    this.input.requestCameraToggle(playerId);
+  }
+
+  private updateViewportAspects() {
+    const w = Math.max(this.container.clientWidth, 320);
+    const h = Math.max(this.container.clientHeight, 240);
+    if (this.playerCount === 1) {
+      this.camP1.aspect = w / h;
+      this.camP1.updateProjectionMatrix();
+    } else {
+      const halfW = Math.floor(w / 2);
+      this.camP1.aspect = halfW / h;
+      this.camP1.updateProjectionMatrix();
+      this.camP2.aspect = (w - halfW) / h;
+      this.camP2.updateProjectionMatrix();
+    }
+  }
+
+  private handleResize = () => {
+    if (this.disposed) return;
+    const w = Math.max(this.container.clientWidth, 320);
+    const h = Math.max(this.container.clientHeight, 240);
+    this.renderer.setSize(w, h);
+    this.updateViewportAspects();
+  };
+
+  private scheduleNextFrame() {
+    if (this.disposed) return;
+    if (this.isSoftwareGl) {
+      this.afterDraw(() => {
+        if (!this.disposed) this.tick();
+      });
+    } else {
+      this.rafId = requestAnimationFrame(() => this.tick());
+    }
+  }
+
+  private afterDraw(cb: () => void) {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    if (gl && typeof gl.fenceSync === 'function') {
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      const poll = () => {
+        if (this.disposed) {
+          if (sync) gl.deleteSync(sync);
+          return;
+        }
+        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        if (state === gl.UNSIGNALED) {
+          this.timeoutId = window.setTimeout(poll, 5);
+        } else {
+          if (sync) gl.deleteSync(sync);
+          this.timeoutId = window.setTimeout(cb, 80);
+        }
+      };
+      this.timeoutId = window.setTimeout(poll, 5);
+    } else {
+      this.timeoutId = window.setTimeout(cb, 80);
+    }
+  }
+
+  private tick() {
+    if (this.disposed) return;
+
+    const now = performance.now();
+    const rawDelta = (now - this.lastTime) / 1000;
+    this.lastTime = now;
+    const delta = Math.min(Math.max(rawDelta, 0.001), 0.1);
+
+    this.fpsSamples++;
+    this.fpsAcc += rawDelta;
+    if (this.fpsAcc >= 0.5) {
+      this.currentFps = Math.round(this.fpsSamples / this.fpsAcc);
+      this.fpsSamples = 0;
+      this.fpsAcc = 0;
+    }
+
+    const sampled = this.input.poll(undefined, now);
+
+    // Handle Options button / Escape pause toggle cleanly
+    if (sampled.pausePressed && (this.mode === 'flight-test' || this.mode === 'mission')) {
+      this.togglePause();
+    }
+
+    // Forward controller/keyboard menu navigation while paused
+    if (this.paused && this.onMenuNav) {
+      this.onMenuNav(sampled.menuNav);
+    }
+
+    if (this.mode === 'menu' || this.mode === 'results') {
+      this.elapsed += delta;
+      this.world.update(delta, this.elapsed);
+      const angle = this.elapsed * 0.08;
+      this.camP1.position.set(
+        Math.sin(angle) * 44,
+        285,
+        -70 + Math.cos(angle) * 44,
+      );
+      this.camP1.lookAt(ISS_POSITION);
+      this.camP2.position.set(
+        Math.sin(angle + 0.6) * 65,
+        292,
+        -70 + Math.cos(angle + 0.6) * 65,
+      );
+      this.camP2.lookAt(0, 215, -40);
+      soundManager.updateEngineAndMusic(0, false);
+    } else if (!this.paused) {
+      this.elapsed += delta;
+      this.world.update(delta, this.elapsed);
+
+      if (sampled.p1.switchCameraPressed) {
+        this.ship1.cameraMode =
+          this.ship1.cameraMode === 'third-person' ? 'cockpit' : 'third-person';
+        this.ship1.camInitialized = false;
+        soundManager.playCameraSwitch();
+        this.setEvent(1, `Camera: ${this.ship1.cameraMode === 'cockpit' ? 'Cockpit' : '3rd Person'}`);
+      }
+      if (this.playerCount === 2 && sampled.p2.switchCameraPressed) {
+        this.ship2.cameraMode =
+          this.ship2.cameraMode === 'third-person' ? 'cockpit' : 'third-person';
+        this.ship2.camInitialized = false;
+        soundManager.playCameraSwitch();
+        this.setEvent(2, `Camera: ${this.ship2.cameraMode === 'cockpit' ? 'Cockpit' : '3rd Person'}`);
+      }
+
+      updateShipPhysics(this.ship1, sampled.p1, delta);
+      if (this.playerCount === 2) {
+        updateShipPhysics(this.ship2, sampled.p2, delta);
+      }
+
+      if (this.mode === 'mission') {
+        const res = this.missions.update(
+          delta,
+          this.elapsed,
+          this.ship1,
+          this.ship2,
+          this.world.debris,
+          this.playerCount,
+        );
+        if (res.eventP1) this.setEvent(1, res.eventP1);
+        if (this.playerCount === 2 && res.eventP2) this.setEvent(2, res.eventP2);
+
+        this.timeRemaining = Math.max(0, this.timeRemaining - delta);
+        if (this.timeRemaining <= 0) {
+          this.finishMatch();
+        }
+      }
+
+      this.syncShipMeshes(
+        delta,
+        sampled.p1.throttle,
+        sampled.p1.brake,
+        this.playerCount === 2 ? sampled.p2.throttle : 0,
+        this.playerCount === 2 ? sampled.p2.brake : 0,
+      );
+
+      updatePlayerCamera(this.ship1, this.camP1, this.ship1Model.cockpitAnchor, delta);
+      if (this.playerCount === 2) {
+        updatePlayerCamera(this.ship2, this.camP2, this.ship2Model.cockpitAnchor, delta);
+      }
+
+      const maxThrust = Math.max(
+        sampled.p1.throttle,
+        sampled.p1.brake * 0.7,
+        this.playerCount === 2 ? sampled.p2.throttle : 0,
+        this.playerCount === 2 ? sampled.p2.brake * 0.7 : 0,
+      );
+      soundManager.updateEngineAndMusic(maxThrust, true);
+    }
+
+    if (this.eventTimerP1 > 0) {
+      this.eventTimerP1 -= delta;
+      if (this.eventTimerP1 <= 0) this.eventP1 = null;
+    }
+    if (this.eventTimerP2 > 0) {
+      this.eventTimerP2 -= delta;
+      if (this.eventTimerP2 <= 0) this.eventP2 = null;
+    }
+
+    this.renderViewports();
+
+    this.hudAcc += delta;
+    if (this.hudAcc >= 0.065) {
+      this.hudAcc = 0;
+      this.emitHud(sampled);
+    }
+
+    this.scheduleNextFrame();
+  }
+
+  private finishMatch() {
+    this.mode = 'results';
+    soundManager.updateEngineAndMusic(0, false);
+    if (this.playerCount === 1) {
+      this.winner = 1;
+    } else {
+      const s1 = this.missions.state.scoreP1;
+      const s2 = this.missions.state.scoreP2;
+      this.winner = s1 > s2 ? 1 : s2 > s1 ? 2 : 'tie';
+    }
+    soundManager.playMatchFinish();
+    this.emitHud();
+  }
+
+  private setEvent(playerId: 1 | 2, text: string) {
+    if (playerId === 1) {
+      this.eventP1 = text;
+      this.eventTimerP1 = 2.1;
+    } else {
+      this.eventP2 = text;
+      this.eventTimerP2 = 2.1;
+    }
+  }
+
+  private syncShipMeshes(
+    delta: number,
+    throttleP1: number,
+    brakeP1: number,
+    throttleP2: number,
+    brakeP2: number,
+  ) {
+    this.ship1Model.root.position.copy(this.ship1.position);
+    this.ship1Model.root.quaternion.copy(this.ship1.quaternion);
+
+    this.ship1Model.shieldBubble.visible = this.ship1.shieldCooldown > 0;
+    if (this.ship1Model.shieldBubble.visible) {
+      this.ship1Model.shieldBubble.rotation.y += delta * 2.5;
+    }
+
+    const p1BoostFactor =
+      0.28 +
+      (this.ship1.speed / this.ship1.maxSpeed) * 0.85 +
+      throttleP1 * 0.65 -
+      brakeP1 * 0.25;
+    for (const cone of this.ship1Model.thrusterCones) {
+      cone.scale.z = THREE.MathUtils.damp(
+        cone.scale.z,
+        Math.max(0.12, p1BoostFactor),
+        12,
+        Math.max(delta, 0.016),
+      );
+    }
+
+    this.ship1Model.root.updateMatrixWorld(true);
+    this.particles1.update(
+      delta,
+      this.ship1.position,
+      this.ship1.quaternion,
+      throttleP1,
+      brakeP1,
+      3.3,
+      -1.85,
+      this.mode === 'flight-test' || this.mode === 'mission',
+    );
+
+    if (this.playerCount === 2) {
+      this.ship2Model.root.position.copy(this.ship2.position);
+      this.ship2Model.root.quaternion.copy(this.ship2.quaternion);
+
+      this.ship2Model.shieldBubble.visible = this.ship2.shieldCooldown > 0;
+      if (this.ship2Model.shieldBubble.visible) {
+        this.ship2Model.shieldBubble.rotation.y += delta * 2.5;
+      }
+
+      const p2BoostFactor =
+        0.28 +
+        (this.ship2.speed / this.ship2.maxSpeed) * 0.85 +
+        throttleP2 * 0.65 -
+        brakeP2 * 0.25;
+      for (const cone of this.ship2Model.thrusterCones) {
+        cone.scale.z = THREE.MathUtils.damp(
+          cone.scale.z,
+          Math.max(0.12, p2BoostFactor),
+          12,
+          Math.max(delta, 0.016),
+        );
+      }
+
+      this.ship2Model.root.updateMatrixWorld(true);
+      this.particles2.update(
+        delta,
+        this.ship2.position,
+        this.ship2.quaternion,
+        throttleP2,
+        brakeP2,
+        3.1,
+        -1.75,
+        this.mode === 'flight-test' || this.mode === 'mission',
+      );
+    }
+  }
+
+  private renderViewports() {
+    const size = this.renderer.getSize(new THREE.Vector2());
+    const w = size.x;
+    const h = size.y;
+
+    const singleScreen = this.playerCount === 1;
+
+    if (singleScreen) {
+      // Single-player genuine full-screen viewport
+      if (this.camP1.aspect !== w / h) {
+        this.camP1.aspect = w / h;
+        this.camP1.updateProjectionMatrix();
+      }
+      this.ship1Model.canopyGlass.visible = this.ship1.cameraMode !== 'cockpit';
+      this.renderer.setViewport(0, 0, w, h);
+      this.renderer.setScissor(0, 0, w, h);
+      this.renderer.render(this.scene, this.camP1);
+      this.ship1Model.canopyGlass.visible = true;
+      return;
+    }
+
+    // Two-player genuine horizontal split-screen
+    const halfW = Math.floor(w / 2);
+    if (Math.abs(this.camP1.aspect - halfW / h) > 0.001) {
+      this.camP1.aspect = halfW / h;
+      this.camP1.updateProjectionMatrix();
+      this.camP2.aspect = (w - halfW) / h;
+      this.camP2.updateProjectionMatrix();
+    }
+
+    this.ship1Model.canopyGlass.visible = this.ship1.cameraMode !== 'cockpit';
+    this.ship2Model.canopyGlass.visible = true;
+    this.renderer.setViewport(0, 0, halfW, h);
+    this.renderer.setScissor(0, 0, halfW, h);
+    this.renderer.render(this.scene, this.camP1);
+
+    this.ship1Model.canopyGlass.visible = true;
+    this.ship2Model.canopyGlass.visible = this.ship2.cameraMode !== 'cockpit';
+    this.renderer.setViewport(halfW, 0, w - halfW, h);
+    this.renderer.setScissor(halfW, 0, w - halfW, h);
+    this.renderer.render(this.scene, this.camP2);
+
+    this.ship1Model.canopyGlass.visible = true;
+    this.ship2Model.canopyGlass.visible = true;
+  }
+
+  private computeWaypointHint(
+    ship: ShipPhysics,
+    targetWorld: THREE.Vector3,
+  ): { distance: number; dir: [number, number] } {
+    _relTarget.copy(targetWorld).sub(ship.position);
+    const distance = Math.round(_relTarget.length());
+    _invQuat.copy(ship.quaternion).invert();
+    _relTarget.applyQuaternion(_invQuat).normalize();
+    return {
+      distance,
+      dir: [Number(_relTarget.x.toFixed(2)), Number(_relTarget.y.toFixed(2))],
+    };
+  }
+
+  private emitHud(sampled = this.input.poll()) {
+    const m = this.missions.state;
+    const target1 =
+      this.mode === 'mission'
+        ? this.missions.getNextRingPosition(1)
+        : ISS_POSITION;
+    const target2 =
+      this.mode === 'mission'
+        ? this.missions.getNextRingPosition(2)
+        : ISS_POSITION;
+
+    const hint1 = this.computeWaypointHint(this.ship1, target1);
+    const hint2 = this.computeWaypointHint(this.ship2, target2);
+
+    const p1: PlayerState = {
+      id: 1,
+      name: 'Player 1',
+      callsign: 'DRAGON-1',
+      accentColor: '#38bdf8',
+      position: [
+        Math.round(this.ship1.position.x),
+        Math.round(this.ship1.position.y),
+        Math.round(this.ship1.position.z),
+      ],
+      speed: Math.round(this.ship1.speed * 12),
+      maxSpeed: Math.round(this.ship1.maxSpeed * 12),
+      altitude: getShipAltitudeKm(this.ship1),
+      score: m.scoreP1,
+      capsulesCollected: m.capsulesP1,
+      satellitesRescued: m.satellitesP1,
+      ringsPassed: m.ringsP1,
+      debrisHits: m.debrisHitsP1,
+      cameraMode: this.ship1.cameraMode,
+      controller: sampled.p1Controller,
+      boostRemaining: this.ship1.boostRemaining,
+      shieldCooldown: this.ship1.shieldCooldown,
+      rescuingProgress: m.rescuingProgressP1,
+      nextRingDistance: hint1.distance,
+      nextRingDir: hint1.dir,
+    };
+
+    const p2: PlayerState = {
+      id: 2,
+      name: 'Player 2',
+      callsign: 'ORION-2',
+      accentColor: '#f59e0b',
+      position: [
+        Math.round(this.ship2.position.x),
+        Math.round(this.ship2.position.y),
+        Math.round(this.ship2.position.z),
+      ],
+      speed: Math.round(this.ship2.speed * 12),
+      maxSpeed: Math.round(this.ship2.maxSpeed * 12),
+      altitude: getShipAltitudeKm(this.ship2),
+      score: m.scoreP2,
+      capsulesCollected: m.capsulesP2,
+      satellitesRescued: m.satellitesP2,
+      ringsPassed: m.ringsP2,
+      debrisHits: m.debrisHitsP2,
+      cameraMode: this.ship2.cameraMode,
+      controller: sampled.p2Controller,
+      boostRemaining: this.ship2.boostRemaining,
+      shieldCooldown: this.ship2.shieldCooldown,
+      rescuingProgress: m.rescuingProgressP2,
+      nextRingDistance: hint2.distance,
+      nextRingDir: hint2.dir,
+    };
+
+    const showMissingSecond =
+      this.playerCount === 2 && sampled.missingSecondController;
+
+    this.onHudUpdate({
+      mode: this.mode,
+      playerCount: this.playerCount,
+      timeRemaining: this.timeRemaining,
+      elapsed: this.elapsed,
+      p1,
+      p2,
+      missingSecondController: showMissingSecond,
+      controllerWarning: showMissingSecond ? sampled.controllerWarning : null,
+      paused: this.paused,
+      volume: soundManager.getVolume(),
+      winner: this.winner,
+      eventP1: this.eventP1,
+      eventP2: this.eventP2,
+      fps: this.currentFps,
+    });
+  }
+
+  public dispose() {
+    this.disposed = true;
+    cancelAnimationFrame(this.rafId);
+    clearTimeout(this.timeoutId);
+    window.removeEventListener('resize', this.handleResize);
+    this.input.detach();
+    this.world.dispose();
+    this.missions.dispose();
+    this.ship1Model.dispose();
+    this.ship2Model.dispose();
+    this.particles1.dispose();
+    this.particles2.dispose();
+    this.envTexture.dispose();
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentNode === this.container) {
+      this.container.removeChild(this.renderer.domElement);
+    }
+  }
+}
