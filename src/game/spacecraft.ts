@@ -9,6 +9,8 @@ export interface SpacecraftModel {
   root: THREE.Group;
   canopyGlass: THREE.Mesh;
   cockpitAnchor: THREE.Object3D;
+  /** Exterior meshes hidden while this ship's cockpit camera is active. */
+  cockpitOccluders: THREE.Object3D[];
   thrusterCones: THREE.Mesh[];
   shieldBubble: THREE.Mesh;
   beaconLight: THREE.PointLight;
@@ -68,6 +70,7 @@ function addCockpitInterior(
   );
 
   const cockpitGroup = new THREE.Group();
+  cockpitGroup.userData.isCockpitInterior = true;
   cockpitGroup.position.copy(mfdPos);
   root.add(cockpitGroup);
 
@@ -182,6 +185,7 @@ function buildCrewDragonModel(
     transparent: true,
     opacity: isSoftwareGl ? 0.45 : 0.62,
     depthWrite: false,
+    side: THREE.DoubleSide,
   });
   const exhaustMat = new THREE.MeshBasicMaterial({
     color: 0x7dd3fc,
@@ -387,6 +391,9 @@ function buildCrewDragonModel(
     root,
     canopyGlass,
     cockpitAnchor,
+    cockpitOccluders: root.children.filter(
+      (child) => child !== cockpitAnchor && child !== canopyGlass && !child.userData.isCockpitInterior,
+    ),
     thrusterCones,
     shieldBubble,
     beaconLight,
@@ -441,6 +448,7 @@ function buildOrionMpcmModel(
     transparent: true,
     opacity: isSoftwareGl ? 0.45 : 0.62,
     depthWrite: false,
+    side: THREE.DoubleSide,
   });
   const exhaustMat = new THREE.MeshBasicMaterial({
     color: 0xfdba74,
@@ -640,6 +648,9 @@ function buildOrionMpcmModel(
     root,
     canopyGlass,
     cockpitAnchor,
+    cockpitOccluders: root.children.filter(
+      (child) => child !== cockpitAnchor && child !== canopyGlass && !child.userData.isCockpitInterior,
+    ),
     thrusterCones,
     shieldBubble,
     beaconLight,
