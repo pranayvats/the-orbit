@@ -232,7 +232,7 @@ export class MissionManager {
         normal,
         p1Marker,
         p2Marker,
-        radius: 10.5,
+        radius: 9.2,
       });
     }
   }
