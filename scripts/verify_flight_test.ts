@@ -295,4 +295,52 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
   console.log('[PASS] MissionManager 1P mode ignores Player 2 completely');
 }
 
+// 8. Test checkpoint plane-crossing and fair simultaneous capsule pickups
+{
+  const scene = new THREE.Scene();
+  const missions = new MissionManager(scene, 1);
+  missions.setActive(true, 2);
+
+  const ringCenter = new THREE.Vector3(0, 274, -22);
+  const ringNormal = new THREE.Vector3(44, 4, -33).normalize();
+  const ship1 = createShipPhysics(
+    1,
+    ringCenter.clone().addScaledVector(ringNormal, 5),
+    ringCenter,
+  );
+  const ship2 = createShipPhysics(
+    2,
+    new THREE.Vector3(150, 274, -150),
+    ringCenter,
+  );
+
+  // Moving close to the ring while staying on the same side must not count.
+  missions.update(1 / 60, 1, ship1, ship2, [], 2);
+  ship1.position.copy(ringCenter).addScaledVector(ringNormal, 6);
+  missions.update(1 / 60, 1.016, ship1, ship2, [], 2);
+  assert.equal(missions.state.ringsP1, 0, 'Flying beside a checkpoint must not award it');
+
+  // Crossing the plane through the opening must count, even on a fast pass.
+  ship1.position.copy(ringCenter).addScaledVector(ringNormal, -6);
+  missions.update(1 / 60, 1.032, ship1, ship2, [], 2);
+  assert.equal(missions.state.ringsP1, 1, 'Crossing the checkpoint plane must award the ring');
+
+  // First capsule is at (78, 271, -58). Both ships pass within pickup range,
+  // but P2 passes closer and must receive the single capsule.
+  const capsule = new THREE.Vector3(78, 271, -58);
+  ship1.position.set(capsule.x + 4, capsule.y, capsule.z + 10);
+  ship2.position.set(capsule.x, capsule.y, capsule.z + 10);
+  missions.update(1 / 60, 1.05, ship1, ship2, [], 2);
+
+  ship1.position.set(capsule.x + 4, capsule.y, capsule.z - 10);
+  ship2.position.set(capsule.x, capsule.y, capsule.z - 10);
+  missions.update(1 / 60, 1.066, ship1, ship2, [], 2);
+
+  assert.equal(missions.state.capsulesP1, 0, 'Farther ship must not win the capsule');
+  assert.equal(missions.state.capsulesP2, 1, 'Closer ship must collect the capsule');
+  assert.equal(missions.state.scoreP2, 150, 'P2 score includes ring and capsule rewards');
+  missions.dispose();
+  console.log('[PASS] Checkpoint plane-crossing and closest-ship capsule pickup fairness');
+}
+
 console.log('=== ALL UNIT & INTEGRATION TESTS PASSED ===');
