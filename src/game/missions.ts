@@ -10,6 +10,8 @@ export interface RaceRing {
   normal: THREE.Vector3;
   p1Marker: THREE.Mesh;
   p2Marker: THREE.Mesh;
+  p1Glow: THREE.Mesh;
+  p2Glow: THREE.Mesh;
   radius: number;
 }
 
@@ -195,10 +197,35 @@ export class MissionManager {
       transparent: true,
       opacity: 0.4,
     });
-    const p1MarkerGeo = new THREE.TorusGeometry(10.3, 0.18, 8, 32);
-    const p1MarkerMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-    const p2MarkerGeo = new THREE.TorusGeometry(10.9, 0.18, 8, 32);
-    const p2MarkerMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+    // Bright player-coloured target rings make the next checkpoint stand out at a distance.
+    const p1MarkerGeo = new THREE.TorusGeometry(11.1, 0.42, 10, 48);
+    const p1MarkerMat = new THREE.MeshBasicMaterial({
+      color: 0x38d9ff,
+      transparent: true,
+      opacity: 1,
+    });
+    const p2MarkerGeo = new THREE.TorusGeometry(11.8, 0.42, 10, 48);
+    const p2MarkerMat = new THREE.MeshBasicMaterial({
+      color: 0xffb52e,
+      transparent: true,
+      opacity: 1,
+    });
+    const p1GlowGeo = new THREE.TorusGeometry(13.2, 0.95, 8, 48);
+    const p1GlowMat = new THREE.MeshBasicMaterial({
+      color: 0x0ea5e9,
+      transparent: true,
+      opacity: 0.34,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const p2GlowGeo = new THREE.TorusGeometry(13.9, 0.95, 8, 48);
+    const p2GlowMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.34,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
 
     this.disposables.push(
       ringGeo,
@@ -209,6 +236,10 @@ export class MissionManager {
       p1MarkerMat,
       p2MarkerGeo,
       p2MarkerMat,
+      p1GlowGeo,
+      p1GlowMat,
+      p2GlowGeo,
+      p2GlowMat,
     );
 
     for (let i = 0; i < waypoints.length; i++) {
@@ -224,10 +255,14 @@ export class MissionManager {
       const innerGlow = new THREE.Mesh(innerGlowGeo, innerGlowMat);
       const p1Marker = new THREE.Mesh(p1MarkerGeo, p1MarkerMat);
       const p2Marker = new THREE.Mesh(p2MarkerGeo, p2MarkerMat);
+      const p1Glow = new THREE.Mesh(p1GlowGeo, p1GlowMat);
+      const p2Glow = new THREE.Mesh(p2GlowGeo, p2GlowMat);
       p1Marker.visible = false;
       p2Marker.visible = false;
+      p1Glow.visible = false;
+      p2Glow.visible = false;
 
-      group.add(mainRing, innerGlow, p1Marker, p2Marker);
+      group.add(mainRing, innerGlow, p1Glow, p2Glow, p1Marker, p2Marker);
       this.root.add(group);
 
       this.rings.push({
@@ -236,6 +271,8 @@ export class MissionManager {
         normal,
         p1Marker,
         p2Marker,
+        p1Glow,
+        p2Glow,
         radius: 9.2,
       });
     }
@@ -369,6 +406,9 @@ export class MissionManager {
       this.rings[i].p1Marker.visible = i === this.state.nextRingP1;
       this.rings[i].p2Marker.visible =
         this.playerCount === 2 && i === this.state.nextRingP2;
+      this.rings[i].p1Glow.visible = i === this.state.nextRingP1;
+      this.rings[i].p2Glow.visible =
+        this.playerCount === 2 && i === this.state.nextRingP2;
     }
   }
 
@@ -405,6 +445,12 @@ export class MissionManager {
       const r = this.rings[i];
       r.p1Marker.rotation.z = elapsed * 1.8;
       r.p2Marker.rotation.z = -elapsed * 1.8;
+      // A slow pulse gives the active target a clear glow without a costly light effect.
+      const pulse = 1 + Math.sin(elapsed * 3.2) * 0.075;
+      r.p1Glow.scale.setScalar(pulse);
+      r.p2Glow.scale.setScalar(pulse);
+      r.p1Glow.rotation.z = -elapsed * 0.55;
+      r.p2Glow.rotation.z = elapsed * 0.55;
     }
 
     // Keep each pilot near their current checkpoint. Straying too far returns them
