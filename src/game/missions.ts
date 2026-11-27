@@ -212,22 +212,18 @@ export class MissionManager {
     const beaconMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
     this.disposables.push(coreGeo, collarGeo, coreMat, collarMat, beaconGeo, beaconMat);
 
-    const positions = [
-      new THREE.Vector3(-18, 274, -4),
-      new THREE.Vector3(18, 274, -4),
-      new THREE.Vector3(28, 277, -38),
-      new THREE.Vector3(-28, 277, -38),
-      new THREE.Vector3(56, 275, -82),
-      new THREE.Vector3(-56, 275, -82),
-      new THREE.Vector3(52, 268, -132),
-      new THREE.Vector3(-52, 268, -132),
-      new THREE.Vector3(8, 267, -158),
-      new THREE.Vector3(-8, 282, -92),
-      new THREE.Vector3(15, 284, -72),
-      new THREE.Vector3(-38, 271, -140),
-      new THREE.Vector3(38, 280, -102),
-      new THREE.Vector3(0, 264, -110),
-    ];
+    // Spread pickups around the full orbital play area instead of one narrow arc.
+    // Vary radius and altitude slightly so capsules are visible from different approaches.
+    const capsuleCount = 14;
+    const positions = Array.from({ length: capsuleCount }, (_, i) => {
+      const angle = (i / capsuleCount) * Math.PI * 2;
+      const radius = 78 + (i % 3) * 11;
+      return new THREE.Vector3(
+        Math.cos(angle) * radius,
+        274 + Math.sin(angle * 2) * 11 + ((i % 2) ? 3 : -3),
+        -58 + Math.sin(angle) * radius,
+      );
+    });
 
     for (const pos of positions) {
       const group = new THREE.Group();
