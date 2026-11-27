@@ -350,6 +350,7 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
   ship1.position.copy(ringCenter).addScaledVector(ringNormal, -6);
   missions.update(1 / 60, 1.064, ship1, ship2, [], 2);
   assert.equal(missions.state.ringsP1, 1, 'Crossing the checkpoint plane through the opening must award the ring');
+  assert.equal(ship1.boostRemaining, 0.9, 'A ring pass should grant only a short, mild boost');
 
   // First capsule is at (78, 271, -58). Both ships pass within pickup range,
   // but P2 passes closer and must receive the single capsule.
@@ -378,7 +379,7 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
   const ring = missions.getNextRingPosition(1).clone();
   const ship1 = createShipPhysics(
     1,
-    ring.clone().add(new THREE.Vector3(RING_RETURN_DISTANCE + 20, 0, 0)),
+    ring.clone().addScaledVector(new THREE.Vector3(0, 1, 0), RING_RETURN_DISTANCE + 20),
     ring,
   );
   const ship2 = createShipPhysics(2, new THREE.Vector3(150, 274, -150), ring);
@@ -388,6 +389,10 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
     Math.abs(ship1.position.distanceTo(ring) - RING_RETURN_OFFSET) < 0.001,
     'Pilot must be placed at the approach offset behind the active ring',
   );
+  const approachDirection = ring.clone().sub(ship1.position).normalize();
+  assert.ok(approachDirection.dot(ring.clone().sub(ship1.position).normalize()) > 0.999,
+    'Respawn position must face toward the active ring from its approach side');
+  assert.equal(ship1.boostRemaining, 0, 'Respawning must clear any active boost');
   assert.equal(ship1.speed, 14, 'Return should reset the ship to safe starting speed');
   assert.equal(missions.state.nextRingP1, 0, 'Returning must not advance the checkpoint');
   assert.ok(result.eventP1?.includes('returned to ring'), 'Pilot should receive a return notice');
