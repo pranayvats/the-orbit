@@ -4,14 +4,14 @@ import type {
   PlayerInput,
 } from './types';
 
-const STICK_DEADZONE = 0.14;
+const STICK_DEADZONE = 0.11;
 const LOOK_DEADZONE = 0.16;
 
 function applyDeadzone(value: number, deadzone: number): number {
   if (Math.abs(value) < deadzone) return 0;
   const sign = Math.sign(value);
-  const scaled = (Math.abs(value) - deadzone) / (1 - deadzone);
-  return sign * (0.45 * scaled + 0.55 * scaled * scaled);
+  const scaled = Math.min(1, (Math.abs(value) - deadzone) / (1 - deadzone));
+  return sign * (0.65 * scaled + 0.35 * scaled * scaled);
 }
 
 export function isDualShockController(id: string): boolean {
