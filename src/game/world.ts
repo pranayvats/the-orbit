@@ -81,7 +81,7 @@ export function createOrbitalWorld(
   scene.add(sunHalo);
 
   // 2. Subtle Deep-Space Starfield (pinprick stars with realistic stellar temperatures)
-  const starCount = 3200;
+  const starCount = isSoftwareGl ? 1800 : 3200;
   const starPos = new Float32Array(starCount * 3);
   const starCol = new Float32Array(starCount * 3);
   const starPalette = [
@@ -137,14 +137,14 @@ export function createOrbitalWorld(
     cloudTex,
   );
 
-  const earthGeo = new THREE.SphereGeometry(EARTH_RADIUS, 96, 64);
+  const earthGeo = new THREE.SphereGeometry(EARTH_RADIUS, isSoftwareGl ? 48 : 96, isSoftwareGl ? 32 : 64);
   const earthMat = new THREE.MeshStandardMaterial({
     map: earthTex.albedoMap,
     roughnessMap: earthTex.roughnessMap,
     roughness: 1.0,
     metalness: 0.06,
     bumpMap: earthTex.bumpMap,
-    bumpScale: 0.85,
+    bumpScale: 0.48,
   });
 
   // Inject night-side city lights cleanly along the solar terminator
@@ -176,7 +176,7 @@ export function createOrbitalWorld(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
          float sunDot = dot(normalize(vEarthWorldNormal), normalize(uSunDir));
-         float nightMask = smoothstep(0.14, -0.22, sunDot);
+         float nightMask = (1.0 - smoothstep(-0.22, 0.14, sunDot));
          vec3 cityLight = texture2D(uNightMap, vMapUv).rgb * nightMask * 1.45;
          totalEmissiveRadiance += cityLight;`,
       );
@@ -189,7 +189,7 @@ export function createOrbitalWorld(
   earthGroup.add(earthMesh);
 
   // Detailed Orbital Cloud Layer
-  const cloudGeo = new THREE.SphereGeometry(EARTH_RADIUS + 2.5, 64, 48);
+  const cloudGeo = new THREE.SphereGeometry(EARTH_RADIUS + 2.5, isSoftwareGl ? 32 : 64, isSoftwareGl ? 24 : 48);
   const cloudMat = new THREE.MeshStandardMaterial({
     map: cloudTex,
     roughness: 0.92,
@@ -203,7 +203,7 @@ export function createOrbitalWorld(
   earthGroup.add(cloudMesh);
 
   // Thin, Crisp Blue Rayleigh Atmospheric Limb (matches NASA orbital photography)
-  const atmosGeo = new THREE.SphereGeometry(EARTH_RADIUS + 8.5, 64, 48);
+  const atmosGeo = new THREE.SphereGeometry(EARTH_RADIUS + 8.5, isSoftwareGl ? 32 : 64, isSoftwareGl ? 24 : 48);
   const atmosMat = new THREE.ShaderMaterial({
     uniforms: {
       sunDirection: { value: sunDir.clone() },
@@ -225,9 +225,9 @@ export function createOrbitalWorld(
       void main() {
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
         float rim = clamp(1.0 - max(0.0, dot(viewDir, -vNormalWorld)), 0.0, 1.0);
-        float glow = pow(rim, 4.2);
+        float glow = pow(rim, 5.2);
         float dayFactor = smoothstep(-0.28, 0.45, dot(vNormalWorld, sunDirection));
-        vec3 dayAtmos = vec3(0.32, 0.68, 1.0);
+        vec3 dayAtmos = vec3(0.24, 0.53, 1.0);
         vec3 terminatorAtmos = vec3(0.14, 0.32, 0.72);
         vec3 col = mix(terminatorAtmos, dayAtmos, dayFactor);
         gl_FragColor = vec4(col, glow * (0.18 + 0.72 * dayFactor));
