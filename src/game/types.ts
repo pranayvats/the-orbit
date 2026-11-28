@@ -53,6 +53,7 @@ export interface PlayerState {
   shieldCooldown: number;
   rescuingProgress: number; // 0 to 1
   nextRingDistance: number;
+  nextRingBehind?: boolean;
   nextRingDir: [number, number]; // local x, y direction hint (-1..1)
 }
 
