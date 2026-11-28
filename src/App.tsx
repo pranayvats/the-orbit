@@ -812,7 +812,15 @@ function PlayerHudPanel({
   const accentText = isP1 ? 'text-sky-400' : 'text-amber-400';
   const borderCol = isP1 ? 'border-sky-500/40' : 'border-amber-500/40';
   const arrowAngle =
-    Math.atan2(player.nextRingDir[0], player.nextRingDir[1]) * (180 / Math.PI);
+    Math.atan2(player.nextRingDir[0], player.nextRingDir[1]) * (180 / Math.PI) + 45;
+  const [targetX, targetY] = player.nextRingDir;
+  const guidance = player.nextRingBehind
+    ? 'TURN AROUND'
+    : Math.abs(targetX) > 0.25 && Math.abs(targetX) >= Math.abs(targetY)
+      ? (targetX > 0 ? 'TURN RIGHT' : 'TURN LEFT')
+      : Math.abs(targetY) > 0.25
+        ? (targetY > 0 ? 'PITCH UP' : 'PITCH DOWN')
+        : 'STRAIGHT AHEAD';
 
   return (
     <div
@@ -896,12 +904,12 @@ function PlayerHudPanel({
 
       {/* Waypoint & Breakdown Strip */}
       <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/85 px-3 py-1 text-xs text-slate-300">
-        <span className="flex items-center gap-1 font-medium text-sky-300">
+        <span className={`flex items-center gap-1 font-bold ${accentText}`}>
           <Navigation
             className="h-3.5 w-3.5"
             style={{ transform: `rotate(${arrowAngle}deg)` }}
           />
-          {isMission ? 'Next Ring' : 'ISS'}: {player.nextRingDistance}m
+          {isMission ? 'Next Ring' : 'ISS'}: {player.nextRingDistance}m · {guidance}
         </span>
         {isMission && (
           <>
