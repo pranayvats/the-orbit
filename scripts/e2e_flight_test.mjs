@@ -170,7 +170,7 @@ async function run() {
     console.log('[PASS] 2P split-screen layout, independent cameras, and strict DS4 index 0/1 isolation');
 
     // -------------------------------------------------------------------------
-    // PART C: 3-MIN RESCUE MATCH, OPTIONS PAUSE (P1 & P2), VOLUME, & RESTART
+    // PART C: 90-SECOND RESCUE MATCH, OPTIONS PAUSE (P1 & P2), VOLUME, & RESTART
     // -------------------------------------------------------------------------
     await page.getByTestId('switch-to-mission-btn').click();
     await page.waitForFunction(() => {
@@ -180,7 +180,7 @@ async function run() {
     // Wait until timer ticks down at least 1s so we can verify pause freeze and Restart Match reset
     await page.waitForFunction(() => {
       const t = document.querySelector('[data-testid="flight-timer"]')?.textContent || '';
-      return t.startsWith('02:5');
+      return t === '01:28' || t === '01:27';
     }, { timeout: 10000 });
 
     // Hold Options (buttons[9]) on Controller 0 across multiple frames -> must pause ONCE and stay paused
