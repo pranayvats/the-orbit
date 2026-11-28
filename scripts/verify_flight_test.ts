@@ -133,7 +133,7 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
   console.log('[PASS] Controller index 0 -> P1 only & index 1 -> P2 only isolation');
 }
 
-// 3. Test keyboard backup independence (WASD + L-Shift vs Arrows + R-Shift)
+// 3. Test keyboard backup independence (W/F/A/D + L-Shift vs Arrows + R-Shift)
 {
   const input = new InputManager();
   input.setSyntheticKey('KeyW', true);
@@ -160,7 +160,32 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
   assert.equal(kbP2.p2.pitch, -1);
   assert.equal(kbP2.p2.yaw, -1);
   assert.equal(kbP2.p2.throttle, 1);
-  console.log('[PASS] Keyboard backup isolation (WASD + L-Shift vs Arrows + R-Shift)');
+  input.clearAllKeys();
+  input.setSyntheticKey('KeyS', true);
+  input.setSyntheticKey('ShiftLeft', true);
+  const keyboardBrake = input.poll([null, null]).p1;
+  assert.equal(keyboardBrake.brake, 1);
+  assert.equal(keyboardBrake.pitch, 0);
+  assert.equal(keyboardBrake.throttle, 0);
+
+  input.clearAllKeys();
+  input.setSyntheticKey('KeyF', true);
+  assert.equal(input.poll([null, null]).p1.pitch, 1);
+  input.clearAllKeys();
+
+  const controllerBrake = input.poll([makePad(0, 'DualShock 4', { l2: 1, r2: 1 }), null]).p1;
+  assert.equal(controllerBrake.brake, 1);
+  assert.equal(controllerBrake.pitch, 0);
+  assert.equal(controllerBrake.throttle, 0);
+  const ship = createShipPhysics(1, new THREE.Vector3(0, 274, 16), new THREE.Vector3(0, 274, -70));
+  ship.boostRemaining = 0.9;
+  const startingSpeed = ship.speed;
+  const startingHeading = ship.quaternion.clone();
+  updateShipPhysics(ship, controllerBrake, 1 / 60);
+  assert(ship.speed < startingSpeed, 'Brake must slow the ship during a checkpoint boost');
+  assert(ship.quaternion.angleTo(startingHeading) < 1e-6, 'Brake alone must preserve heading');
+
+  console.log('[PASS] Keyboard backup isolation (W/F/A/D + L-Shift vs Arrows + R-Shift)');
 }
 
 // 4. Test independent spacecraft physics & independent split-screen cameras

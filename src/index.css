@@ -55,3 +55,15 @@
 [data-testid="pause-volume-row"]:focus-within {
   border-color: #38bdf8;
 }
+
+.control-key {
+  display: inline-block;
+  border: 1px solid #475569;
+  border-bottom-width: 2px;
+  border-radius: 0.3rem;
+  background: #1e293b;
+  padding: 0.06rem 0.35rem;
+  color: #f8fafc;
+  font: inherit;
+  font-weight: 700;
+}

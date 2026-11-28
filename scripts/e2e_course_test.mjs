@@ -98,7 +98,7 @@ async function fly(laps, split) {
   }, { laps, split }, { timeout: 145_000, polling: 250 });
 
   const { time, progress, returns, fps } = await page.evaluate(() => ({
-    time: 180 - window.orbitEngine.timeRemaining,
+    time: 90 - window.orbitEngine.timeRemaining,
     progress: window.orbitProgress,
     returns: window.orbitReturns,
     fps: window.orbitEngine.currentFps,
@@ -108,7 +108,7 @@ async function fly(laps, split) {
     assert.deepEqual(progress[slot].map(({ ring }) => ring), Array.from({ length: laps }, () => sequence).flat());
     assert.equal(returns[slot], 0, 'Normal steering should complete the course without a forced return');
   }
-  assert(time < 180);
+  assert(time < 90);
   console.log(`[PASS] ${split ? 'Split' : 'Solo'} ${laps} lap(s) in ${time.toFixed(1)}s, no checkpoint returns, ${fps} FPS at finish`);
 }
 
@@ -235,7 +235,7 @@ try {
   await press(1, 'triangle');
   assert.equal(await page.getByTestId('p2-camera-mode').textContent(), 'Cockpit');
   await fly(1, true);
-  await page.evaluate(() => { window.orbitClockOffset = 181_000; });
+  await page.evaluate(() => { window.orbitClockOffset = 91_000; });
   await page.getByTestId('winner-announcement').waitFor();
   const results = await page.getByTestId('winner-announcement').textContent();
   assert.match(results, /A · DRAGON-1/);

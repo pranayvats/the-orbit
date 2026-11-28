@@ -151,15 +151,15 @@ export class InputManager {
     const pad0 = rawPads[0] && rawPads[0].connected ? rawPads[0] : null;
     const pad1 = rawPads[1] && rawPads[1].connected ? rawPads[1] : null;
 
-    const p1Controller = this.describeController(pad0, 0, 'WASD + L-Shift');
+    const p1Controller = this.describeController(pad0, 0, 'W/A/D/F · S Brake');
     const p2Controller = this.describeController(pad1, 1, 'Arrows + R-Shift');
 
     // Keyboard P1: WASD + Left Shift
     const kP1Yaw = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0);
-    const kP1Pitch = (this.keys.has('KeyS') ? 1 : 0) - (this.keys.has('KeyW') ? 1 : 0);
+    const kP1Pitch = (this.keys.has('KeyF') ? 1 : 0) - (this.keys.has('KeyW') ? 1 : 0);
     const kP1Roll = (this.keys.has('KeyE') ? 1 : 0) - (this.keys.has('KeyQ') ? 1 : 0);
     const kP1Throttle = this.keys.has('ShiftLeft') ? 1 : 0;
-    const kP1Brake = this.keys.has('KeyC') || this.keys.has('ControlLeft') ? 1 : 0;
+    const kP1Brake = this.keys.has('KeyS') || this.keys.has('KeyC') || this.keys.has('ControlLeft') ? 1 : 0;
 
     // Keyboard P2: Arrow Keys + Right Shift
     const kP2Yaw =
@@ -195,12 +195,14 @@ export class InputManager {
       this.readMenu(pad1, g2, 1),
     ];
 
+    const brake1 = Math.max(g1.brake, kP1Brake);
+    const brake2 = Math.max(g2.brake, kP2Brake);
     const p1: PlayerInput = {
       yaw: clampUnit(g1.yaw + kP1Yaw),
       pitch: clampUnit(g1.pitch + kP1Pitch),
       roll: clampUnit(g1.roll + kP1Roll),
-      throttle: Math.max(g1.throttle, kP1Throttle),
-      brake: Math.max(g1.brake, kP1Brake),
+      throttle: brake1 > 0.02 ? 0 : Math.max(g1.throttle, kP1Throttle),
+      brake: brake1,
       lookX: g1.lookX,
       lookY: g1.lookY,
       switchCameraPressed: g1.triangleEdge || this.pendingCamToggleP1,
@@ -210,8 +212,8 @@ export class InputManager {
       yaw: clampUnit(g2.yaw + kP2Yaw),
       pitch: clampUnit(g2.pitch + kP2Pitch),
       roll: clampUnit(g2.roll + kP2Roll),
-      throttle: Math.max(g2.throttle, kP2Throttle),
-      brake: Math.max(g2.brake, kP2Brake),
+      throttle: brake2 > 0.02 ? 0 : Math.max(g2.throttle, kP2Throttle),
+      brake: brake2,
       lookX: g2.lookX,
       lookY: g2.lookY,
       switchCameraPressed: g2.triangleEdge || this.pendingCamToggleP2,
@@ -225,7 +227,7 @@ export class InputManager {
     let controllerWarning: string | null = null;
     if (!p1Controller.connected && !p2Controller.connected) {
       controllerWarning =
-        'No controllers detected — Keyboard active (P1: WASD + L-Shift · P2: Arrows + R-Shift). Connect 2 DualShock 4 controllers to play on gamepads.';
+        'No controllers detected — Keyboard active (P1: W/A/D/F · S Brake · P2: Arrows + R-Shift). Connect 2 DualShock 4 controllers to play on gamepads.';
     } else if (missingSecondController) {
       controllerWarning =
         'Controller 2 not connected! Player 2 is using Arrow Keys + Right Shift until a 2nd controller is plugged in.';

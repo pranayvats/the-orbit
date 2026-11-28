@@ -20,6 +20,9 @@ async function run() {
     });
 
     await page.addInitScript(() => {
+      const now = performance.now.bind(performance);
+      window.orbitClockOffset = 0;
+      performance.now = () => now() + window.orbitClockOffset;
       window.__mockGamepads = [null, null];
       Object.defineProperty(navigator, 'getGamepads', {
         configurable: true,
@@ -172,7 +175,7 @@ async function run() {
     await page.getByTestId('switch-to-mission-btn').click();
     await page.waitForFunction(() => {
       const t = document.querySelector('[data-testid="flight-timer"]')?.textContent || '';
-      return t === '03:00' || t.startsWith('02:');
+      return t === '01:30' || t === '01:29';
     });
     // Wait until timer ticks down at least 1s so we can verify pause freeze and Restart Match reset
     await page.waitForFunction(() => {
@@ -253,11 +256,17 @@ async function run() {
     await page.getByTestId('confirm-restart-yes').click();
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="pause-menu"]').length === 0);
     const restartedTimer = await page.getByTestId('flight-timer').textContent();
-    assert.ok(restartedTimer === '03:00' || restartedTimer === '02:59', `Expected timer reset near 03:00, got ${restartedTimer}`);
+    assert.ok(restartedTimer === '01:30' || restartedTimer === '01:29', `Expected timer reset near 01:30, got ${restartedTimer}`);
     assert.equal(await page.getByTestId('p1-score').textContent(), '0');
     assert.equal(await page.getByTestId('p2-score').textContent(), '0');
 
     console.log('[PASS] Options pause/resume on P1 & P2, timer freeze, Controls subview, Volume 0-100%, and Restart Match');
+
+    await page.evaluate(() => { window.orbitClockOffset = 88_000; });
+    await page.waitForFunction(() => ['00:01', '00:02'].includes(document.querySelector('[data-testid="flight-timer"]')?.textContent));
+    await page.evaluate(() => { window.orbitClockOffset = 91_000; });
+    await page.getByTestId('winner-announcement').waitFor();
+    console.log('[PASS] 90-second match clock reaches the final seconds and shows results on expiry');
 
     assert.equal(errors.length, 0, `Unexpected browser errors: ${errors.join('; ')}`);
     console.log('=== PLAYWRIGHT FULL E2E TEST PASSED ===');

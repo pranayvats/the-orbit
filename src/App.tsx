@@ -18,7 +18,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { GameEngine } from './game/GameEngine';
+import { GameEngine, MATCH_DURATION_SECONDS } from './game/GameEngine';
 import { navigateMenu } from './menuNavigation';
 import { PilotSetup } from './PilotSetup';
 import { GRAPHICS_PRESETS, readGraphicsPreset, saveGraphicsPreset, type GraphicsPreset } from './game/graphics';
@@ -281,7 +281,7 @@ export default function App() {
                 className="flex items-center justify-center gap-3 rounded-2xl bg-emerald-400 px-6 py-4 font-display text-lg font-bold text-slate-950 shadow-lg transition hover:bg-emerald-300 active:scale-[0.98]"
               >
                 <Trophy className="h-6 w-6" />
-                3-Minute Rescue Match
+                {MATCH_DURATION_SECONDS}-Second Rescue Match
               </button>
 
               <button
@@ -307,17 +307,10 @@ export default function App() {
                 ))}
               </select>
             </label>
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-950/70 px-4 py-3 text-xs text-slate-300">
-              <span>
-                <strong className="text-sky-400">DualShock 4:</strong> Left Stick Steer · Right Stick Look · R2 Boost · L2 Brake · L1/R1 Roll · △ Camera · Options Pause
-              </span>
-              <span>
-                <strong className="text-slate-200">Keyboard:</strong>{' '}
-                {selectedPlayers === 1
-                  ? 'WASD + L-Shift · Q/E Roll · C Brake · R Camera · Esc Pause'
-                  : 'P1 WASD + L-Shift · P2 Arrows + R-Shift · Esc Pause'}
-              </span>
-            </div>
+            <p className="mt-4 text-sm text-slate-300">
+              Slow down with <kbd className="control-key">L2</kbd> on a controller or{' '}
+              <kbd className="control-key">S</kbd> on the keyboard.
+            </p>
           </div>
         </div>
       )}
@@ -357,8 +350,8 @@ export default function App() {
               <span className="text-slate-600" aria-hidden="true">·</span>
               <span
                 data-testid="flight-timer"
-                className={`font-mono-hud text-base font-bold ${
-                  hud.mode === 'mission' && hud.timeRemaining <= 20
+                className={`font-mono-hud text-lg font-bold ${
+                  hud.mode === 'mission' && hud.timeRemaining <= 10
                     ? 'text-amber-400'
                     : 'text-white'
                 }`}
@@ -374,7 +367,7 @@ export default function App() {
                   onClick={() => engineRef.current?.startMissionMatch(hud.playerCount)}
                   className="rounded-lg bg-emerald-500 px-2.5 py-1 text-xs font-bold text-slate-950 hover:bg-emerald-400"
                 >
-                  Start 3-Min Match
+                  Start Rescue Match
                 </button>
               )}
               <button
@@ -387,6 +380,14 @@ export default function App() {
                 <span>Pause</span>
               </button>
             </div>
+            {hud.mode === 'mission' && (
+              <div aria-hidden="true" className="mx-auto mt-1 h-1 w-32 overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className={`h-full origin-left rounded-full ${hud.timeRemaining <= 10 ? 'bg-amber-400' : 'bg-sky-400'}`}
+                  style={{ transform: `scaleX(${hud.timeRemaining / MATCH_DURATION_SECONDS})` }}
+                />
+              </div>
+            )}
 
             {/* Top HUD Row */}
             {isSinglePlayer ? (
@@ -467,36 +468,9 @@ export default function App() {
               {showControlsBar ? 'Hide Controls' : 'Show Controls'}
             </button>
             {showControlsBar && (
-              <div
-                className={`grid w-[96%] max-w-6xl gap-3 rounded-xl border border-slate-700/80 bg-slate-900/90 px-4 py-2 text-xs text-slate-200 ${
-                  isSinglePlayer ? 'grid-cols-1 text-center' : 'grid-cols-2'
-                }`}
-              >
-                <div
-                  className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${
-                    isSinglePlayer ? 'justify-center' : ''
-                  }`}
-                >
-                  <span className="font-semibold text-sky-400">
-                    {isSinglePlayer ? 'Controls:' : 'P1:'}
-                  </span>
-                  <span>L-Stick / WASD Steer</span>
-                  <span>· R2 / L-Shift Boost</span>
-                  <span>· L2 / C Brake</span>
-                  <span>· L1·R1 / Q·E Roll</span>
-                  <span>· △ / R Camera</span>
-                  <span>· Options / Esc Pause</span>
-                </div>
-                {!isSinglePlayer && (
-                  <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-                    <span className="font-semibold text-amber-400">P2:</span>
-                    <span>L-Stick / Arrows Steer</span>
-                    <span>· R2 / R-Shift Boost</span>
-                    <span>· L2 / / Brake</span>
-                    <span>· L1·R1 / ,·. Roll</span>
-                    <span>· △ / M Camera</span>
-                  </div>
-                )}
+              <div className="grid w-[96%] max-w-5xl gap-1.5 rounded-xl border border-slate-700 bg-slate-950/95 p-2 text-sm shadow-lg">
+                <QuickControls player={hud.p1} />
+                {!isSinglePlayer && <QuickControls player={hud.p2} />}
               </div>
             )}
           </div>
@@ -638,29 +612,17 @@ export default function App() {
                 <h2 className="font-display text-center text-2xl font-bold text-white">
                   Flight Controls
                 </h2>
-                <div className="mt-5 space-y-4 text-sm text-slate-200">
-                  <div className="rounded-2xl border border-sky-500/40 bg-slate-950/75 p-4">
-                    <p className="font-display text-sm font-bold text-sky-400">
-                      DualShock 4 Controllers
-                    </p>
-                    <p className="mt-2 leading-relaxed text-slate-300">
-                      Left Stick: Steer (Pitch &amp; Yaw) · Right Stick: Look Around · R2: Accelerate · L2: Brake · L1 / R1: Roll · Triangle (△): Switch Camera · Options: Pause
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-slate-700 bg-slate-950/75 p-4">
-                    <p className="font-display text-sm font-bold text-slate-200">
-                      Keyboard Backup
-                    </p>
-                    <p className="mt-2 text-slate-300">
-                      {hud.p1.name}: WASD Steer · Left Shift Boost · C Brake · Q/E Roll · R Camera
-                    </p>
-                    {!isSinglePlayer && (
-                      <p className="mt-1 text-slate-300">
-                        {hud.p2.name}: Arrow Keys Steer · Right Shift Boost · / Brake · ,/. Roll · M Camera
-                      </p>
-                    )}
-                    <p className="mt-1 text-slate-400">Pause / Resume: Escape</p>
-                  </div>
+                <div className="mt-5 space-y-4">
+                  <ControlsTable title="DualShock 4" bindings={[
+                    ['Steer / look', 'Left stick / Right stick'],
+                    ['Boost / brake', 'R2 / L2'],
+                    ['Roll', 'L1 / R1'],
+                    ['Camera / pause', 'Triangle / Options'],
+                  ]} />
+                  <ControlsTable title={`${hud.p1.name} · Keyboard`} bindings={keyboardControls[1]} />
+                  {!isSinglePlayer && (
+                    <ControlsTable title={`${hud.p2.name} · Keyboard`} bindings={keyboardControls[2]} />
+                  )}
                 </div>
                 <button
                   data-testid="controls-back-btn"
@@ -731,7 +693,7 @@ export default function App() {
                     : `${hud.p1.name} and ${hud.p2.name} tie!`}
             </h2>
             <p className="mt-2 text-sm text-slate-300">
-              3-Minute Orbital Rescue Match Complete
+              Orbital Rescue Complete
             </p>
 
             <div
@@ -761,7 +723,7 @@ export default function App() {
                 className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-400 px-6 py-3.5 font-display text-base font-bold text-slate-950 hover:bg-emerald-300"
               >
                 <RotateCcw className="h-5 w-5" />
-                Play 3-Min Match Again
+                Play Again
               </button>
               <button
                 onClick={() => engineRef.current?.startFlightTest(hud.playerCount)}
@@ -805,6 +767,58 @@ function ControllerCard({
         )}
       </div>
       <p className="mt-1.5 text-xs text-slate-300">{player.controller.label}</p>
+    </div>
+  );
+}
+
+const keyboardControls = {
+  1: [
+    ['Pitch up / down', 'W / F'], ['Turn left / right', 'A / D'],
+    ['Boost / brake', 'Left Shift / S'], ['Roll', 'Q / E'], ['Camera / pause', 'R / Esc'],
+  ],
+  2: [
+    ['Pitch up / down', '↑ / ↓'], ['Turn left / right', '← / →'],
+    ['Boost / brake', 'Right Shift / Slash'], ['Roll', 'Comma / Period'], ['Camera / pause', 'M / Esc'],
+  ],
+} as const;
+
+function ControlsTable({ title, bindings }: {
+  title: string;
+  bindings: ReadonlyArray<readonly [string, string]>;
+}) {
+  return (
+    <section className="rounded-xl border border-slate-700 bg-slate-950/70 p-3 text-sm">
+      <h3 className="mb-2 font-semibold text-sky-300">{title}</h3>
+      <dl className="space-y-1.5">
+        {bindings.map(([action, keys]) => (
+          <div key={action} className="grid grid-cols-2 items-center gap-2">
+            <dt className="text-slate-200">{action}</dt>
+            <dd><kbd className="control-key">{keys}</kbd></dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function QuickControls({ player }: { player: PlayerState }) {
+  const gamepad = player.controller.connected;
+  const bindings = gamepad ? [
+    ['Steer', 'Left stick'], ['Boost', 'R2'], ['Brake', 'L2'], ['Camera', 'Triangle'], ['Pause', 'Options'],
+  ] : [
+    ['Steer', player.id === 1 ? 'W/F · A/D' : 'Arrow keys'],
+    ['Boost', player.id === 1 ? 'L Shift' : 'R Shift'],
+    ['Brake', player.id === 1 ? 'S' : 'Slash'],
+    ['Camera', player.id === 1 ? 'R' : 'M'], ['Pause', 'Esc'],
+  ];
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2">
+      <span className={`font-bold ${player.id === 1 ? 'text-sky-300' : 'text-amber-300'}`}>{player.name}</span>
+      {bindings.map(([action, keys]) => (
+        <span key={action} className="inline-flex items-center gap-1.5 text-slate-200">
+          {action} <kbd className="control-key">{keys}</kbd>
+        </span>
+      ))}
     </div>
   );
 }

@@ -26,7 +26,7 @@ import { createOrbitalWorld, ISS_POSITION, type OrbitalWorld } from './world';
 const P1_SPAWN = new THREE.Vector3(-12, 274, 16);
 const P1_SOLO_SPAWN = new THREE.Vector3(0, 274, 16);
 const P2_SPAWN = new THREE.Vector3(12, 274, 16);
-const MATCH_DURATION_SECONDS = 180; // 3 minutes
+export const MATCH_DURATION_SECONDS = 90;
 
 const _invQuat = new THREE.Quaternion();
 const _relTarget = new THREE.Vector3();
@@ -227,6 +227,7 @@ export class GameEngine {
     this.applyRenderScale();
     this.paused = false;
     this.elapsed = 0;
+    this.lastTime = performance.now();
     this.timeRemaining = MATCH_DURATION_SECONDS;
     this.winner = null;
 

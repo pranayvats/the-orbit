@@ -130,10 +130,10 @@ export function updateShipPhysics(
   const activeMaxSpeed = ship.boostRemaining > 0 ? ship.maxSpeed * 1.12 : ship.maxSpeed;
   const cruiseFloor = 12;
 
-  if (input.throttle > 0.02) {
-    ship.speed += input.throttle * 34 * dt;
-  } else if (input.brake > 0.02) {
+  if (input.brake > 0.02) {
     ship.speed -= input.brake * 38 * dt;
+  } else if (input.throttle > 0.02) {
+    ship.speed += input.throttle * 34 * dt;
   } else {
     // Gentle drift back toward comfortable cruise speed when no throttle/brake
     ship.speed = THREE.MathUtils.damp(ship.speed, cruiseFloor, 0.85, dt);

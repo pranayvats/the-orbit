@@ -72,18 +72,34 @@ export function createOrbitalWorld(
   // Distant crisp Solar Disc (realistic angular glare)
   const sunDiscGeo = new THREE.SphereGeometry(7, 20, 12);
   const sunDiscMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
-  const sunHaloGeo = new THREE.SphereGeometry(16, 20, 12);
-  const sunHaloMat = new THREE.MeshBasicMaterial({
-    color: 0xfef3c7,
-    transparent: true,
-    opacity: 0.07,
+  // Shared radial mask keeps stars round and gives the Sun a soft falloff.
+  const glowSize = 32;
+  const glowPixels = new Uint8Array(glowSize * glowSize * 4);
+  for (let y = 0; y < glowSize; y++) {
+    for (let x = 0; x < glowSize; x++) {
+      const radius = Math.hypot((2 * x + 1) / glowSize - 1, (2 * y + 1) / glowSize - 1);
+      const falloff = Math.max(0, 1 - radius);
+      const offset = (y * glowSize + x) * 4;
+      glowPixels.set([255, 255, 255, Math.round(255 * falloff * falloff)], offset);
+    }
+  }
+  const glowMap = new THREE.DataTexture(glowPixels, glowSize, glowSize);
+  glowMap.magFilter = THREE.LinearFilter;
+  glowMap.minFilter = THREE.LinearFilter;
+  glowMap.needsUpdate = true;
+  const sunHaloMat = new THREE.SpriteMaterial({
+    map: glowMap,
+    color: 0xffdf9a,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  disposables.push(sunDiscGeo, sunDiscMat, sunHaloGeo, sunHaloMat);
+  disposables.push(sunDiscGeo, sunDiscMat, glowMap, sunHaloMat);
   const sunDisc = new THREE.Mesh(sunDiscGeo, sunDiscMat);
   sunDisc.position.copy(sunDir).multiplyScalar(1300);
   scene.add(sunDisc);
-  const sunHalo = new THREE.Mesh(sunHaloGeo, sunHaloMat);
+  const sunHalo = new THREE.Sprite(sunHaloMat);
+  sunHalo.scale.set(116, 116, 1);
   sunHalo.position.copy(sunDisc.position);
   scene.add(sunHalo);
 
@@ -120,7 +136,9 @@ export function createOrbitalWorld(
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
   starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
   const starMat = new THREE.PointsMaterial({
-    size: 1.45,
+    size: 2.9,
+    map: glowMap,
+    depthWrite: false,
     sizeAttenuation: true,
     vertexColors: true,
     transparent: true,
