@@ -365,7 +365,8 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
 
   assert.equal(missions.state.capsulesP1, 0, 'Farther ship must not win the capsule');
   assert.equal(missions.state.capsulesP2, 1, 'Closer ship must collect the capsule');
-  assert.equal(missions.state.scoreP2, 150, 'P2 score includes ring and capsule rewards');
+  assert.equal(missions.state.scoreP1, 100, 'P1 scored the checkpoint');
+  assert.equal(missions.state.scoreP2, 50, 'P2 scored the capsule');
   missions.dispose();
   console.log('[PASS] Checkpoint plane-crossing and closest-ship capsule pickup fairness');
 }

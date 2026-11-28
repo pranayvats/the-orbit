@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GRAPHICS_QUALITY, type GraphicsTier } from './graphics';
 import {
   createCloudTexture,
   createEarthTextures,
@@ -28,6 +29,7 @@ export interface OrbitalWorld {
   cloudMesh: THREE.Mesh;
   issGroup: THREE.Group;
   debris: DebrisItem[];
+  setGraphics: (tier: GraphicsTier) => void;
   update: (delta: number, elapsed: number) => void;
   dispose: () => void;
 }
@@ -41,14 +43,18 @@ export function createOrbitalWorld(
 
   // 1. Natural Orbital Sunlight (High-contrast directional solar key + subtle earthshine fill)
   const sunDir = new THREE.Vector3(560, 340, 420).normalize();
+  const sunTarget = new THREE.Object3D();
+  sunTarget.position.copy(ISS_POSITION);
+  scene.add(sunTarget);
   const sunLight = new THREE.DirectionalLight(0xfff9ee, 3.1);
-  sunLight.position.copy(sunDir).multiplyScalar(800);
+  sunLight.position.copy(sunDir).multiplyScalar(800).add(ISS_POSITION);
+  sunLight.target = sunTarget;
   if (!isSoftwareGl) {
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(1024, 1024);
     sunLight.shadow.camera.near = 200;
     sunLight.shadow.camera.far = 1250;
-    const d = 175;
+    const d = 55;
     sunLight.shadow.camera.left = -d;
     sunLight.shadow.camera.right = d;
     sunLight.shadow.camera.top = d;
@@ -57,19 +63,20 @@ export function createOrbitalWorld(
     sunLight.shadow.normalBias = 0.02;
   }
   scene.add(sunLight);
+  disposables.push(sunLight.shadow);
 
   // Subtle cool-blue Earthshine bounce from below + near-black space ambient
-  const hemiLight = new THREE.HemisphereLight(0x28436b, 0x1d4ed8, 0.34);
+  const hemiLight = new THREE.HemisphereLight(0x7794b4, 0x395784, 0.48);
   scene.add(hemiLight);
 
   // Distant crisp Solar Disc (realistic angular glare)
-  const sunDiscGeo = new THREE.SphereGeometry(18, 32, 24);
+  const sunDiscGeo = new THREE.SphereGeometry(7, 20, 12);
   const sunDiscMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
-  const sunHaloGeo = new THREE.SphereGeometry(30, 32, 24);
+  const sunHaloGeo = new THREE.SphereGeometry(16, 20, 12);
   const sunHaloMat = new THREE.MeshBasicMaterial({
     color: 0xfef3c7,
     transparent: true,
-    opacity: 0.14,
+    opacity: 0.07,
     depthWrite: false,
   });
   disposables.push(sunDiscGeo, sunDiscMat, sunHaloGeo, sunHaloMat);
@@ -113,11 +120,11 @@ export function createOrbitalWorld(
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
   starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
   const starMat = new THREE.PointsMaterial({
-    size: 2.1,
+    size: 1.45,
     sizeAttenuation: true,
     vertexColors: true,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.76,
   });
   disposables.push(starGeo, starMat);
   const stars = new THREE.Points(starGeo, starMat);
@@ -128,6 +135,13 @@ export function createOrbitalWorld(
   scene.add(earthGroup);
 
   const earthTex = createEarthTextures(maxAnisotropy);
+  const loader = new THREE.TextureLoader();
+  let disposed = false;
+  let requestedWidth = 0;
+  let mapRequest = 0;
+  let imageMaps: THREE.Texture[] = [];
+  const nightUniform = { value: earthTex.nightMap as THREE.Texture };
+  const photographicUniform = { value: 0 };
   const cloudTex = createCloudTexture(maxAnisotropy);
   disposables.push(
     earthTex.albedoMap,
@@ -141,15 +155,16 @@ export function createOrbitalWorld(
   const earthMat = new THREE.MeshStandardMaterial({
     map: earthTex.albedoMap,
     roughnessMap: earthTex.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.06,
+    roughness: 0.92,
+    metalness: 0.0,
     bumpMap: earthTex.bumpMap,
     bumpScale: 0.48,
   });
 
   // Inject night-side city lights cleanly along the solar terminator
   earthMat.onBeforeCompile = (shader) => {
-    shader.uniforms.uNightMap = { value: earthTex.nightMap };
+    shader.uniforms.uNightMap = nightUniform;
+    shader.uniforms.uPhotographic = photographicUniform;
     shader.uniforms.uSunDir = { value: sunDir };
 
     shader.vertexShader = shader.vertexShader
@@ -169,33 +184,43 @@ export function createOrbitalWorld(
         '#include <common>',
         `#include <common>
          uniform sampler2D uNightMap;
+         uniform float uPhotographic;
          uniform vec3 uSunDir;
          varying vec3 vEarthWorldNormal;`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+         float ocean = smoothstep(0.012, 0.088, diffuseColor.b - max(diffuseColor.r, diffuseColor.g));
+         roughnessFactor = mix(roughnessFactor, mix(0.9, 0.22, ocean), uPhotographic);`,
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
          float sunDot = dot(normalize(vEarthWorldNormal), normalize(uSunDir));
-         float nightMask = (1.0 - smoothstep(-0.22, 0.14, sunDot));
-         vec3 cityLight = texture2D(uNightMap, vMapUv).rgb * nightMask * 1.45;
+         float nightMask = 1.0 - smoothstep(-0.16, 0.06, sunDot);
+         vec3 nightSample = texture2D(uNightMap, vMapUv).rgb;
+         vec3 cityLight = mix(nightSample, nightSample * vec3(1.0, 0.72, 0.38), uPhotographic) * nightMask * 1.3;
+         float twilight = exp(-pow((sunDot + 0.055) * 14.0, 2.0));
+         totalEmissiveRadiance += diffuseColor.rgb * vec3(0.14, 0.05, 0.019) * twilight;
          totalEmissiveRadiance += cityLight;`,
       );
   };
 
   disposables.push(earthGeo, earthMat);
   const earthMesh = new THREE.Mesh(earthGeo, earthMat);
-  earthMesh.receiveShadow = !isSoftwareGl;
+  earthMat.envMapIntensity = 0.035;
   earthMesh.rotation.y = -0.85;
   earthGroup.add(earthMesh);
 
   // Detailed Orbital Cloud Layer
-  const cloudGeo = new THREE.SphereGeometry(EARTH_RADIUS + 2.5, isSoftwareGl ? 32 : 64, isSoftwareGl ? 24 : 48);
+  const cloudGeo = new THREE.SphereGeometry(EARTH_RADIUS + 0.9, isSoftwareGl ? 32 : 64, isSoftwareGl ? 24 : 48);
   const cloudMat = new THREE.MeshStandardMaterial({
     map: cloudTex,
     roughness: 0.92,
     metalness: 0.0,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.83,
     depthWrite: false,
   });
   disposables.push(cloudGeo, cloudMat);
@@ -203,10 +228,11 @@ export function createOrbitalWorld(
   earthGroup.add(cloudMesh);
 
   // Thin, Crisp Blue Rayleigh Atmospheric Limb (matches NASA orbital photography)
-  const atmosGeo = new THREE.SphereGeometry(EARTH_RADIUS + 8.5, isSoftwareGl ? 32 : 64, isSoftwareGl ? 24 : 48);
+  const atmosGeo = new THREE.SphereGeometry(EARTH_RADIUS + 4.2, isSoftwareGl ? 32 : 64, isSoftwareGl ? 24 : 48);
   const atmosMat = new THREE.ShaderMaterial({
     uniforms: {
       sunDirection: { value: sunDir.clone() },
+      scatterDetail: { value: 0 },
     },
     vertexShader: `
       varying vec3 vNormalWorld;
@@ -220,17 +246,21 @@ export function createOrbitalWorld(
     `,
     fragmentShader: `
       uniform vec3 sunDirection;
+      uniform float scatterDetail;
       varying vec3 vNormalWorld;
       varying vec3 vWorldPos;
       void main() {
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
-        float rim = clamp(1.0 - max(0.0, dot(viewDir, -vNormalWorld)), 0.0, 1.0);
-        float glow = pow(rim, 5.2);
-        float dayFactor = smoothstep(-0.28, 0.45, dot(vNormalWorld, sunDirection));
-        vec3 dayAtmos = vec3(0.24, 0.53, 1.0);
-        vec3 terminatorAtmos = vec3(0.14, 0.32, 0.72);
-        vec3 col = mix(terminatorAtmos, dayAtmos, dayFactor);
-        gl_FragColor = vec4(col, glow * (0.18 + 0.72 * dayFactor));
+        float rim = 1.0 - abs(dot(viewDir, vNormalWorld));
+        float incidence = dot(vNormalWorld, sunDirection);
+        float day = smoothstep(-0.24, 0.52, incidence);
+        float twilight = smoothstep(-0.28, -0.07, incidence) * (1.0 - smoothstep(0.0, 0.26, incidence));
+        float glow = pow(clamp(rim, 0.0, 1.0), 8.0);
+        vec3 blue = mix(vec3(0.016, 0.048, 0.17), vec3(0.10, 0.38, 0.88), day);
+        vec3 warm = vec3(0.55, 0.12, 0.025) * twilight * scatterDetail;
+        gl_FragColor = vec4(blue + warm, glow * (0.11 + 0.74 * max(day, twilight)));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
     side: THREE.BackSide,
@@ -257,6 +287,44 @@ export function createOrbitalWorld(
     cloudMesh,
     issGroup,
     debris,
+    setGraphics(tier) {
+      const quality = GRAPHICS_QUALITY[tier];
+      sunHalo.visible = quality.glare;
+      atmosMat.uniforms.scatterDetail.value = tier === 'low' ? 0 : 1;
+      starGeo.setDrawRange(0, tier === 'low' ? Math.min(starCount, 900) : starCount);
+      issGroup.traverse((object) => {
+        if (object.userData.detail) object.visible = tier !== 'low';
+      });
+
+      const width = quality.textureWidth;
+      if (width === requestedWidth) return;
+      requestedWidth = width;
+      const request = ++mapRequest;
+      const loadMap = (name: string, size: number) =>
+        loader.loadAsync(`${import.meta.env.BASE_URL}textures/earth-${name}-${size}.webp`);
+      void Promise.allSettled([loadMap('day', width), loadMap('night', Math.min(width, 2048))]).then((result) => {
+        const [day, night] = result;
+        if (disposed || request !== mapRequest || day.status !== 'fulfilled' || night.status !== 'fulfilled') {
+          for (const map of result) {
+            if (map.status === 'fulfilled') map.value.dispose();
+          }
+          if (!disposed && request === mapRequest) requestedWidth = 0;
+          return;
+        }
+        for (const map of imageMaps) map.dispose();
+        imageMaps = [day.value, night.value];
+        for (const map of imageMaps) {
+          map.colorSpace = THREE.SRGBColorSpace;
+          map.anisotropy = Math.min(maxAnisotropy, 4);
+        }
+        earthMat.map = day.value;
+        earthMat.bumpMap = null;
+        earthMat.roughnessMap = null;
+        earthMat.needsUpdate = true;
+        nightUniform.value = night.value;
+        photographicUniform.value = 1;
+      });
+    },
     update: (delta: number, elapsed: number) => {
       earthMesh.rotation.y += delta * 0.006;
       cloudMesh.rotation.y += delta * 0.0095;
@@ -273,6 +341,8 @@ export function createOrbitalWorld(
       }
     },
     dispose: () => {
+      disposed = true;
+      imageMaps.forEach((map) => map.dispose());
       disposables.forEach((d) => d.dispose());
     },
   };
@@ -331,19 +401,37 @@ function buildRealisticISS(
   );
 
   // 1. Integrated Truss Structure (ITS) — Port & Starboard main girder spine (along X)
-  const mainTrussGeo = new THREE.BoxGeometry(44, 0.95, 1.05);
-  const crossBraceGeo = new THREE.BoxGeometry(0.18, 1.15, 1.25);
+  const mainTrussGeo = new THREE.BoxGeometry(44, 0.56, 0.70);
+  const crossBraceGeo = new THREE.BoxGeometry(0.15, 1.15, 1.25);
   disposables.push(mainTrussGeo, crossBraceGeo);
 
   const mainTruss = new THREE.Mesh(mainTrussGeo, trussMetalMat);
   mainTruss.castShadow = !isSoftwareGl;
+  mainTruss.receiveShadow = !isSoftwareGl;
   iss.add(mainTruss);
 
-  for (let x = -20; x <= 20; x += 2.5) {
-    const brace = new THREE.Mesh(crossBraceGeo, trussMetalMat);
-    brace.position.set(x, 0, 0);
-    iss.add(brace);
+  const transform = new THREE.Object3D();
+  const braceCount = 17;
+  const braces = new THREE.InstancedMesh(crossBraceGeo, trussMetalMat, braceCount);
+  const diagonalGeo = new THREE.BoxGeometry(Math.hypot(2.5, 0.88), 0.075, 0.085);
+  const diagonals = new THREE.InstancedMesh(diagonalGeo, trussMetalMat, (braceCount - 1) * 2);
+  disposables.push(diagonalGeo, braces, diagonals);
+  for (let i = 0; i < braceCount; i++) {
+    transform.position.set(-20 + i * 2.5, 0, 0);
+    transform.updateMatrix();
+    braces.setMatrixAt(i, transform.matrix);
   }
+  for (let i = 0; i < braceCount - 1; i++) {
+    for (const side of [0, 1]) {
+      transform.position.set(-18.75 + i * 2.5, 0, side === 0 ? -0.53 : 0.53);
+      transform.rotation.z = (i % 2 === 0 ? 1 : -1) * Math.atan2(0.88, 2.5);
+      transform.updateMatrix();
+      diagonals.setMatrixAt(i * 2 + side, transform.matrix);
+    }
+  }
+  diagonals.userData.detail = true;
+  iss.add(braces, diagonals);
+  transform.rotation.set(0, 0, 0);
 
   // 2. Pressurized Module Spine (along Z: Zvezda aft -> Zarya -> Unity -> Destiny -> Harmony fwd)
   const moduleBodyGeo = new THREE.CylinderGeometry(1.12, 1.12, 4.4, 16);
@@ -464,6 +552,7 @@ function buildRealisticISS(
   for (const rx of [-8.8, -6.8, -4.8, 4.8, 6.8, 8.8]) {
     const rad = new THREE.Mesh(radPanelGeo, radiatorMat);
     rad.position.set(rx, 0.45, 4.8);
+    rad.receiveShadow = !isSoftwareGl;
     iss.add(rad);
   }
 
@@ -475,6 +564,41 @@ function buildRealisticISS(
     zWing.position.set(rSign * 3.8, -0.35, 8.4);
     iss.add(zWing);
   }
+
+  // Module ribs and radiator folds share instanced draws on both viewports.
+  const ribGeo = new THREE.TorusGeometry(1.12, 0.035, 5, 16);
+  const ribs = new THREE.InstancedMesh(ribGeo, radiatorMat, 9);
+  let ribIndex = 0;
+  for (const center of [-3.5, 4, 8.6]) {
+    for (const offset of [-1.55, 0, 1.55]) {
+      transform.position.set(0, -0.35, center + offset);
+      transform.updateMatrix();
+      ribs.setMatrixAt(ribIndex++, transform.matrix);
+    }
+  }
+  const foldGeo = new THREE.BoxGeometry(1.46, 0.06, 0.032);
+  const folds = new THREE.InstancedMesh(foldGeo, trussMetalMat, 48);
+  let foldIndex = 0;
+  for (const x of [-8.8, -6.8, -4.8, 4.8, 6.8, 8.8]) {
+    for (let i = 0; i < 8; i++) {
+      transform.position.set(x, 0.48, 1.45 + i * 0.94);
+      transform.updateMatrix();
+      folds.setMatrixAt(foldIndex++, transform.matrix);
+    }
+  }
+  const antennaMastGeo = new THREE.CylinderGeometry(0.045, 0.1, 1.8, 8);
+  const antennaDishGeo = new THREE.SphereGeometry(0.78, 16, 8, 0, 2 * Math.PI, 0, Math.PI / 2);
+  antennaDishGeo.scale(1, 0.32, 1);
+  const antennaMast = new THREE.Mesh(antennaMastGeo, trussMetalMat);
+  antennaMast.position.set(4.1, 0.76, -7.2);
+  const antennaDish = new THREE.Mesh(antennaDishGeo, radiatorMat);
+  antennaDish.position.set(4.1, 1.7, -7.2);
+  antennaDish.rotation.z = -0.44;
+  const details = new THREE.Group();
+  details.userData.detail = true;
+  details.add(ribs, folds, antennaMast, antennaDish);
+  iss.add(details);
+  disposables.push(ribGeo, ribs, foldGeo, folds, antennaMastGeo, antennaDishGeo);
 
   return iss;
 }

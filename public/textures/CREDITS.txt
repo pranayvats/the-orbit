@@ -1,0 +1,12 @@
+Earth daytime: NASA Goddard Space Flight Center, Blue Marble: Next Generation
+with Topography and Bathymetry (January 2004).
+https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/
+
+Earth lights: NASA Earth Observatory, Black Marble (2016 grayscale), using
+VIIRS day/night band data from Suomi NPP.
+https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/
+
+Maps resized and encoded for the browser. The night texture suppresses the
+low-light background to show the brighter sources around the dark side.
+Used for educational simulation under NASA's Media Usage Guidelines.
+https://www.nasa.gov/nasa-brand-center/images-and-media/

@@ -9,6 +9,7 @@ export interface SpacecraftModel {
   root: THREE.Group;
   canopyGlass: THREE.Mesh;
   cockpitAnchor: THREE.Object3D;
+  updateInstruments: (speed: number, altitude: number, dir: [number, number], behind: boolean) => void;
   /** Exterior meshes hidden while this ship's cockpit camera is active. */
   cockpitOccluders: THREE.Object3D[];
   thrusterCones: THREE.Mesh[];
@@ -35,7 +36,7 @@ function addCockpitInterior(
   mfdPos: THREE.Vector3,
   disposables: Array<{ dispose: () => void }>,
   maxAnisotropy: number,
-): THREE.Object3D {
+): Pick<SpacecraftModel, 'cockpitAnchor' | 'updateInstruments'> {
   const mfdTex = createCockpitMfdTexture(callsign, accentHex, maxAnisotropy);
   disposables.push(mfdTex);
 
@@ -72,6 +73,7 @@ function addCockpitInterior(
   const cockpitGroup = new THREE.Group();
   cockpitGroup.userData.isCockpitInterior = true;
   cockpitGroup.position.copy(mfdPos);
+  cockpitGroup.scale.set(0.88, 0.9, 0.96);
   root.add(cockpitGroup);
 
   // Angled Glare Shield & Console Backing
@@ -125,22 +127,52 @@ function addCockpitInterior(
   const browGeo = new THREE.BoxGeometry(1.18, 0.05, 0.08);
   disposables.push(postGeo, browGeo);
 
-  for (const px of [-0.46, 0, 0.46]) {
+  for (const px of [-0.53, 0.53]) {
     const post = new THREE.Mesh(postGeo, consoleMat);
-    post.position.set(px, 0.42, -0.14);
+    post.position.set(px, 0.48, -0.14);
     post.rotation.x = 0.35;
     if (px < 0) post.rotation.z = -0.16;
     if (px > 0) post.rotation.z = 0.16;
     cockpitGroup.add(post);
   }
   const brow = new THREE.Mesh(browGeo, consoleMat);
-  brow.position.set(0, 0.66, -0.02);
+  brow.position.set(0, 0.78, -0.02);
   cockpitGroup.add(brow);
 
   const cockpitAnchor = new THREE.Object3D();
   cockpitAnchor.position.copy(anchorPos);
   root.add(cockpitAnchor);
-  return cockpitAnchor;
+  const canvas = mfdTex.image as HTMLCanvasElement;
+  const ctx = canvas.getContext('2d')!;
+  const display = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  let lastReadout = '';
+  return {
+    cockpitAnchor,
+    updateInstruments(speed, altitude, [x, y], behind) {
+      const radarX = Math.round(x * 49);
+      const radarY = Math.round(y * 49);
+      const readout = `${speed}:${altitude}:${radarX}:${radarY}:${behind}`;
+      if (readout === lastReadout) return;
+      lastReadout = readout;
+      ctx.putImageData(display, 0, 0);
+      ctx.fillStyle = '#091322';
+      ctx.fillRect(26, 55, 127, 146);
+      ctx.font = '14px monospace';
+      ctx.fillStyle = '#b8c7d8';
+      ctx.fillText('SPEED', 26, 76);
+      ctx.fillText('ALTITUDE', 26, 145);
+      ctx.font = 'bold 20px monospace';
+      ctx.fillStyle = accentHex;
+      ctx.fillText(`${speed} m/s`, 26, 104);
+      ctx.fillText(`${altitude} km`, 26, 173);
+      ctx.fillRect(417 + radarX, 125 - radarY, 6, 6);
+      if (behind) {
+        ctx.font = '14px monospace';
+        ctx.fillText('TURN AROUND', 372, 213);
+      }
+      mfdTex.needsUpdate = true;
+    },
+  };
 }
 
 function buildCrewDragonModel(
@@ -172,12 +204,12 @@ function buildCrewDragonModel(
   });
   const solarMat = new THREE.MeshStandardMaterial({
     map: solarTex,
-    color: 0x93c5fd,
+    color: 0x738999,
     roughness: 0.24,
     metalness: 0.52,
   });
   const windowMat = new THREE.MeshPhysicalMaterial({
-    color: 0x93c5fd,
+    color: 0x738999,
     roughness: 0.06,
     metalness: 0.1,
     clearcoat: 1.0,
@@ -224,6 +256,7 @@ function buildCrewDragonModel(
   disposables.push(capGeo);
   const capsule = new THREE.Mesh(capGeo, whiteHullMat);
   capsule.castShadow = !isSoftwareGl;
+  capsule.receiveShadow = !isSoftwareGl;
   root.add(capsule);
 
   // 2. Forward Docking Mechanism Ring & Alignment Petals
@@ -343,12 +376,12 @@ function buildCrewDragonModel(
   canopyGlass.renderOrder = 2;
   root.add(canopyGlass);
 
-  const cockpitAnchor = addCockpitInterior(
+  const { cockpitAnchor, updateInstruments } = addCockpitInterior(
     root,
     'DRAGON-1',
     '#38bdf8',
     new THREE.Vector3(0, 0.68, -0.45),
-    new THREE.Vector3(0, 0.45, -1.1),
+    new THREE.Vector3(0, 0.38, -1.17),
     disposables,
     maxAnisotropy,
   );
@@ -391,6 +424,7 @@ function buildCrewDragonModel(
     root,
     canopyGlass,
     cockpitAnchor,
+    updateInstruments,
     cockpitOccluders: root.children.filter(
       (child) => child !== cockpitAnchor && child !== canopyGlass && !child.userData.isCockpitInterior,
     ),
@@ -435,7 +469,7 @@ function buildOrionMpcmModel(
   });
   const solarMat = new THREE.MeshStandardMaterial({
     map: solarTex,
-    color: 0x93c5fd,
+    color: 0x738999,
     roughness: 0.22,
     metalness: 0.55,
   });
@@ -485,6 +519,7 @@ function buildOrionMpcmModel(
   disposables.push(cmGeo);
   const crewModule = new THREE.Mesh(cmGeo, crewHullMat);
   crewModule.castShadow = !isSoftwareGl;
+  crewModule.receiveShadow = !isSoftwareGl;
   root.add(crewModule);
 
   // 2. Avcoat Heat Shield Base & Forward Docking Port
@@ -607,12 +642,12 @@ function buildOrionMpcmModel(
   canopyGlass.renderOrder = 2;
   root.add(canopyGlass);
 
-  const cockpitAnchor = addCockpitInterior(
+  const { cockpitAnchor, updateInstruments } = addCockpitInterior(
     root,
     'ORION-2',
     '#f59e0b',
     new THREE.Vector3(0, 0.72, -0.35),
-    new THREE.Vector3(0, 0.5, -1.02),
+    new THREE.Vector3(0, 0.43, -1.09),
     disposables,
     maxAnisotropy,
   );
@@ -648,6 +683,7 @@ function buildOrionMpcmModel(
     root,
     canopyGlass,
     cockpitAnchor,
+    updateInstruments,
     cockpitOccluders: root.children.filter(
       (child) => child !== cockpitAnchor && child !== canopyGlass && !child.userData.isCockpitInterior,
     ),

@@ -371,7 +371,7 @@ export function createSpacecraftHullTexture(
   ctx.fillRect(0, 0, size, size);
 
   // Subtle thermal tile & panel seams
-  ctx.strokeStyle = 'rgba(71, 85, 105, 0.28)';
+  ctx.strokeStyle = 'rgba(72, 82, 91, 0.16)';
   ctx.lineWidth = 1.5;
   for (let y = 0; y < size; y += 32) {
     ctx.beginPath();
@@ -386,12 +386,13 @@ export function createSpacecraftHullTexture(
     ctx.stroke();
   }
 
-  // Realistic dark carbon thermal accent band & agency stripe
-  ctx.fillStyle = style === 'dragon' ? '#1e293b' : '#334155';
-  ctx.fillRect(0, 178, size, 16);
-
-  ctx.fillStyle = style === 'dragon' ? '#0284c7' : '#d97706';
-  ctx.fillRect(0, 166, size, 8);
+  // Soft variation between thermal blankets and the darker seal at the base.
+  const skirt = ctx.createLinearGradient(0, 155, 0, 235);
+  skirt.addColorStop(0, 'rgba(56, 59, 64, 0)');
+  skirt.addColorStop(0.7, 'rgba(56, 59, 64, 0.16)');
+  skirt.addColorStop(1, 'rgba(56, 59, 64, 0)');
+  ctx.fillStyle = skirt;
+  ctx.fillRect(0, 155, size, 80);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -489,11 +490,10 @@ export function createCockpitMfdTexture(
   ctx.moveTo(rx, ry - 60);
   ctx.lineTo(rx, ry + 60);
   ctx.stroke();
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillRect(rx - 4, ry - 4, 8, 8);
+
   ctx.fillStyle = '#e2e8f0';
   ctx.font = 'bold 12px monospace';
-  ctx.fillText('ISS RADAR', rx - 34, 38);
+  ctx.fillText('WAYPOINT', rx - 32, 38);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;

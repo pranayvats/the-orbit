@@ -54,7 +54,8 @@ export interface PlayerState {
   rescuingProgress: number; // 0 to 1
   nextRingDistance: number;
   nextRingBehind?: boolean;
-  nextRingDir: [number, number]; // local x, y direction hint (-1..1)
+  nextRingOutside?: boolean;
+  nextRingDir: [number, number]; // camera-relative screen direction (-1..1)
 }
 
 export interface HudSnapshot {
