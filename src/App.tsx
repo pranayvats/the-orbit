@@ -186,11 +186,14 @@ export default function App() {
           <div data-menu-scope="main" className="my-auto w-full max-w-2xl rounded-2xl border border-slate-600/70 bg-slate-950/90 p-6 shadow-2xl sm:p-8">
             <div className="text-center">
               <p className="text-xs font-semibold tracking-widest text-sky-400 sm:text-sm">
-                SPACE FLIGHT &amp; ISS RESCUE SIMULATOR
+                Mad about Technology
               </p>
               <h1 className="font-display mt-2 text-3xl font-extrabold tracking-tight text-white sm:text-5xl">
                 ORBIT: ISS RESCUE
               </h1>
+              <p className="mt-2 text-sm font-semibold text-sky-200">
+                Made by Pranay Vats · 8th Grade (C)
+              </p>
               <p className="mx-auto mt-2.5 max-w-xl text-sm text-slate-300 sm:text-base">
                 Pilot Crew Dragon (DRAGON-1) and NASA Orion (ORION-2) in orbit around Earth and the International Space Station.
               </p>
