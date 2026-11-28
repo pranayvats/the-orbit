@@ -649,7 +649,6 @@ export class GameEngine {
     // Player 1 viewport.
     const p1Cockpit = this.ship1.cameraMode === 'cockpit';
     setOccluders(this.ship1Model, !p1Cockpit);
-    if (p1Cockpit) this.ship2Model.root.visible = false;
     this.renderer.setViewport(0, 0, halfW, h);
     this.renderer.setScissor(0, 0, halfW, h);
     this.renderer.render(this.scene, this.camP1);
@@ -661,7 +660,6 @@ export class GameEngine {
     // Player 2 viewport.
     const p2Cockpit = this.ship2.cameraMode === 'cockpit';
     setOccluders(this.ship2Model, !p2Cockpit);
-    if (p2Cockpit) this.ship1Model.root.visible = false;
     this.renderer.setViewport(halfW, 0, w - halfW, h);
     this.renderer.setScissor(halfW, 0, w - halfW, h);
     this.renderer.render(this.scene, this.camP2);
@@ -676,13 +674,14 @@ export class GameEngine {
   private computeWaypointHint(
     ship: ShipPhysics,
     targetWorld: THREE.Vector3,
-  ): { distance: number; dir: [number, number] } {
+  ): { distance: number; dir: [number, number]; behind: boolean } {
     _relTarget.copy(targetWorld).sub(ship.position);
     const distance = Math.round(_relTarget.length());
-    _invQuat.copy(ship.quaternion).invert();
+    _invQuat.copy(ship.camInitialized ? ship.camQuat : ship.quaternion).invert();
     _relTarget.applyQuaternion(_invQuat).normalize();
     return {
       distance,
+      behind: _relTarget.z > 0,
       dir: [Number(_relTarget.x.toFixed(2)), Number(_relTarget.y.toFixed(2))],
     };
   }
@@ -726,6 +725,7 @@ export class GameEngine {
       rescuingProgress: m.rescuingProgressP1,
       nextRingDistance: hint1.distance,
       nextRingDir: hint1.dir,
+      nextRingBehind: hint1.behind,
     };
 
     const p2: PlayerState = {
@@ -753,6 +753,7 @@ export class GameEngine {
       rescuingProgress: m.rescuingProgressP2,
       nextRingDistance: hint2.distance,
       nextRingDir: hint2.dir,
+      nextRingBehind: hint2.behind,
     };
 
     const showMissingSecond =
