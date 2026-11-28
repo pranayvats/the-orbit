@@ -140,7 +140,9 @@ export function updateShipPhysics(
   }
 
   if (ship.boostRemaining > 0) {
-    ship.speed = Math.max(ship.speed, ship.maxSpeed * 1.06);
+    // A checkpoint adds a gentle acceleration instead of instantly forcing top speed.
+    // Braking remains effective during the boost.
+    if (input.brake <= 0.02) ship.speed += 5 * dt;
   }
 
   ship.speed = THREE.MathUtils.clamp(ship.speed, 0, activeMaxSpeed);
