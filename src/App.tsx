@@ -19,6 +19,8 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { GameEngine } from './game/GameEngine';
+import { navigateMenu } from './menuNavigation';
+import { PilotSetup } from './PilotSetup';
 import { GRAPHICS_PRESETS, readGraphicsPreset, saveGraphicsPreset, type GraphicsPreset } from './game/graphics';
 import { soundManager } from './game/sound';
 import type {
@@ -35,7 +37,7 @@ function formatTimer(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-type PauseSubView = 'main' | 'controls' | 'confirm-exit';
+type PauseSubView = 'main' | 'controls' | 'confirm-exit' | 'confirm-restart';
 
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -44,8 +46,12 @@ export default function App() {
   const [selectedPlayers, setSelectedPlayers] = useState<PlayerCount>(2);
   const [showControlsBar, setShowControlsBar] = useState(true);
   const [pauseSubView, setPauseSubView] = useState<PauseSubView>('main');
-  const [pauseFocusIdx, setPauseFocusIdx] = useState(0); // 0: Resume, 1: Volume, 2: Controls, 3: Restart, 4: Exit
-  const [confirmChoice, setConfirmChoice] = useState<'yes' | 'no'>('no');
+  const [setup, setSetup] = useState<'mission' | 'flight-test' | null>(null);
+  const [editor, setEditor] = useState<0 | 1 | null>(null);
+  const [names, setNames] = useState<[string, string]>(['', '']);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const sharedMenuAwake = useRef(false);
+  const namesRef = useRef({ setup, editor, selectedPlayers });
   const [contextLost, setContextLost] = useState(false);
   const [graphicsPreset, setGraphicsPreset] = useState(readGraphicsPreset);
   const initialGraphics = useRef(graphicsPreset);
@@ -56,91 +62,60 @@ export default function App() {
     engineRef.current?.setGraphicsPreset(preset);
   }
 
-  const pauseStateRef = useRef({
-    paused: false,
-    subView: 'main' as PauseSubView,
-    focusIdx: 0,
-    confirmChoice: 'no' as 'yes' | 'no',
-    volume: 75,
-  });
+  const menuScreen = contextLost ? 'recovery'
+    : hud?.paused ? `pause-${pauseSubView}`
+    : hud?.mode === 'results' ? 'results'
+    : setup ? (editor === null ? 'setup' : 'name')
+    : hud?.mode === 'menu' ? 'main' : null;
 
   useEffect(() => {
-    pauseStateRef.current = {
-      paused: Boolean(hud?.paused),
-      subView: pauseSubView,
-      focusIdx: pauseFocusIdx,
-      confirmChoice,
-      volume: hud?.volume ?? 75,
-    };
-  }, [hud?.paused, hud?.volume, pauseSubView, pauseFocusIdx, confirmChoice]);
+    namesRef.current = { setup, editor, selectedPlayers };
+  }, [setup, editor, selectedPlayers]);
 
-  // Reset pause sub-views whenever game unpauses
+  function closeSetup() {
+    if (editor !== null) setEditor(null);
+    else setSetup(null);
+  }
+
+  function saveName(pilot: 0 | 1, name: string) {
+    setNames((current) => pilot === 0 ? [name, current[1]] : [current[0], name]);
+    setEditor(null);
+  }
+
+  function launch() {
+    engineRef.current?.setPilotNames(...names);
+    if (setup === 'flight-test') engineRef.current?.startFlightTest(selectedPlayers);
+    else engineRef.current?.startMissionMatch(selectedPlayers);
+    setSetup(null);
+  }
+
   useEffect(() => {
-    if (!hud?.paused) {
-      setPauseSubView('main');
-      setPauseFocusIdx(0);
-      setConfirmChoice('no');
-    }
+    if (!hud?.paused) setPauseSubView('main');
   }, [hud?.paused]);
 
-  const handleMenuNav = useCallback((nav: MenuNavigationInput) => {
-    const st = pauseStateRef.current;
-    if (!st.paused) return;
+  useEffect(() => {
+    if (!menuScreen) return;
+    const scope = rootRef.current?.querySelector<HTMLElement>('[data-menu-scope]');
+    scope?.querySelector<HTMLElement>('[data-menu-default]')?.focus({ preventScroll: menuScreen === 'main' });
+  }, [menuScreen]);
 
-    if (st.subView === 'controls') {
-      if (nav.confirm) {
-        soundManager.playMenuMove();
-        setPauseSubView('main');
-      }
+  const handleMenuNav = useCallback((pads: [MenuNavigationInput, MenuNavigationInput], first: boolean, second: boolean) => {
+    const firstActive = Object.values(pads[0]).some(Boolean);
+    const secondActive = Object.values(pads[1]).some(Boolean);
+    if (!firstActive && !secondActive) return;
+    const { setup, editor, selectedPlayers } = namesRef.current;
+    const scope = rootRef.current?.querySelector<HTMLElement>('[data-menu-scope]');
+    if (first && second && setup && editor === null && selectedPlayers === 2 && pads[1].confirm && !firstActive) {
+      setEditor(1);
       return;
     }
-
-    if (st.subView === 'confirm-exit') {
-      if (nav.leftEdge || nav.rightEdge || nav.up || nav.down) {
-        soundManager.playMenuMove();
-        setConfirmChoice((c) => (c === 'yes' ? 'no' : 'yes'));
-      } else if (nav.confirm) {
-        soundManager.playMenuMove();
-        if (st.confirmChoice === 'yes') {
-          engineRef.current?.returnToMenu();
-        } else {
-          setPauseSubView('main');
-        }
-      }
-      return;
-    }
-
-    // Main Pause Menu navigation
-    if (nav.up) {
-      soundManager.playMenuMove();
-      setPauseFocusIdx((idx) => (idx + 4) % 5);
-    } else if (nav.down) {
-      soundManager.playMenuMove();
-      setPauseFocusIdx((idx) => (idx + 1) % 5);
-    }
-
-    // Volume adjustment via Left/Right on controller or keyboard when Volume row is focused
-    if (st.focusIdx === 1) {
-      if (nav.leftEdge) {
-        engineRef.current?.setVolume(Math.max(0, st.volume - 5));
-      } else if (nav.rightEdge) {
-        engineRef.current?.setVolume(Math.min(100, st.volume + 5));
-      }
-    }
-
-    if (nav.confirm) {
-      soundManager.playMenuMove();
-      if (st.focusIdx === 0) {
-        engineRef.current?.setPaused(false);
-      } else if (st.focusIdx === 2) {
-        setPauseSubView('controls');
-      } else if (st.focusIdx === 3) {
-        engineRef.current?.restartMatch();
-      } else if (st.focusIdx === 4) {
-        setConfirmChoice('no');
-        setPauseSubView('confirm-exit');
-      }
-    }
+    const wakingWithSecond = !sharedMenuAwake.current && scope?.dataset.menuScope === 'main' && !firstActive;
+    sharedMenuAwake.current = true;
+    const slot = (editor === 1 && second) || !first || wakingWithSecond ? 1 : 0;
+    if (scope && navigateMenu(scope, pads[slot], (delta) => {
+      const slider = scope.querySelector<HTMLInputElement>('[data-menu-volume]');
+      if (slider) engineRef.current?.setVolume(Number(slider.value) + delta);
+    })) soundManager.playMenuMove();
   }, []);
 
   useEffect(() => {
@@ -177,7 +152,7 @@ export default function App() {
   const isSinglePlayer = hud?.playerCount === 1;
 
   return (
-    <div className="relative w-screen h-dvh overflow-hidden bg-slate-950 text-white">
+    <div ref={rootRef} className="relative w-screen h-dvh overflow-hidden bg-slate-950 text-white">
       {/* Dedicated Three.js Full-Screen / Split-Screen WebGL Viewport */}
       <div
         ref={mountRef}
@@ -187,7 +162,7 @@ export default function App() {
 
       {contextLost && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-6">
-          <div className="max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 text-center">
+          <div data-menu-scope="recovery" className="max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 text-center">
             <h2 className="font-display text-xl font-bold text-amber-400">
               Graphics Context Paused
             </h2>
@@ -195,6 +170,7 @@ export default function App() {
               Waiting for the browser to restore 3D rendering. Reload the game if this screen stays open.
             </p>
             <button
+              data-menu-default
               onClick={() => window.location.reload()}
               className="mt-4 rounded-xl bg-sky-500 px-5 py-2.5 font-semibold text-slate-950 hover:bg-sky-400"
             >
@@ -205,9 +181,9 @@ export default function App() {
       )}
 
       {/* Main Menu with Player-Count Selection */}
-      {hud?.mode === 'menu' && (
+      {hud?.mode === 'menu' && !setup && !contextLost && (
         <div className="absolute inset-0 z-20 flex flex-col items-center overflow-y-auto bg-slate-950/35 p-4 sm:p-6 lg:items-end">
-          <div className="my-auto w-full max-w-2xl rounded-2xl border border-slate-600/70 bg-slate-950/90 p-6 shadow-2xl sm:p-8">
+          <div data-menu-scope="main" className="my-auto w-full max-w-2xl rounded-2xl border border-slate-600/70 bg-slate-950/90 p-6 shadow-2xl sm:p-8">
             <div className="text-center">
               <p className="text-xs font-semibold tracking-widest text-sky-400 sm:text-sm">
                 SPACE FLIGHT &amp; ISS RESCUE SIMULATOR
@@ -228,6 +204,7 @@ export default function App() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <button
                   data-testid="select-1p-btn"
+                  data-menu-default={selectedPlayers === 1 ? '' : undefined}
                   onClick={() => handleSelectPlayers(1)}
                   className={`flex items-center gap-4 rounded-2xl border-2 p-4 text-left transition ${
                     selectedPlayers === 1
@@ -250,6 +227,7 @@ export default function App() {
 
                 <button
                   data-testid="select-2p-btn"
+                  data-menu-default={selectedPlayers === 2 ? '' : undefined}
                   onClick={() => handleSelectPlayers(2)}
                   className={`flex items-center gap-4 rounded-2xl border-2 p-4 text-left transition ${
                     selectedPlayers === 2
@@ -299,7 +277,7 @@ export default function App() {
             <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <button
                 data-testid="start-mission-btn"
-                onClick={() => engineRef.current?.startMissionMatch(selectedPlayers)}
+                onClick={() => setSetup('mission')}
                 className="flex items-center justify-center gap-3 rounded-2xl bg-emerald-400 px-6 py-4 font-display text-lg font-bold text-slate-950 shadow-lg transition hover:bg-emerald-300 active:scale-[0.98]"
               >
                 <Trophy className="h-6 w-6" />
@@ -308,7 +286,7 @@ export default function App() {
 
               <button
                 data-testid="start-flight-test-btn"
-                onClick={() => engineRef.current?.startFlightTest(selectedPlayers)}
+                onClick={() => setSetup('flight-test')}
                 className="flex items-center justify-center gap-3 rounded-2xl bg-sky-500 px-6 py-4 font-display text-lg font-bold text-slate-950 shadow-lg transition hover:bg-sky-400 active:scale-[0.98]"
               >
                 <Rocket className="h-6 w-6" />
@@ -316,7 +294,8 @@ export default function App() {
               </button>
             </div>
 
-            <label className="mt-4 flex items-center justify-between gap-3 text-sm text-slate-200">
+            <p className="mt-4 text-xs text-slate-400">D-pad / Left stick · Cross select · Left / Right change graphics</p>
+            <label className="mt-2 flex items-center justify-between gap-3 text-sm text-slate-200">
               <span>Graphics quality</span>
               <select
                 value={graphicsPreset}
@@ -340,6 +319,21 @@ export default function App() {
               </span>
             </div>
           </div>
+        </div>
+      )}
+
+      {hud?.mode === 'menu' && setup && !contextLost && (
+        <div className="absolute inset-0 z-20 flex items-start justify-center overflow-y-auto bg-slate-950/70 p-4">
+          <PilotSetup
+            names={names}
+            count={selectedPlayers}
+            editor={editor}
+            edit={setEditor}
+            save={saveName}
+            close={closeSetup}
+            launch={launch}
+            flightTest={setup === 'flight-test'}
+          />
         </div>
       )}
 
@@ -510,9 +504,10 @@ export default function App() {
       )}
 
       {/* Full Pause Menu (Options on Either Controller or Escape on Keyboard) */}
-      {hud?.paused && (
+      {hud?.paused && !contextLost && (
         <div
           data-testid="pause-menu"
+          data-menu-scope={menuScreen}
           className="absolute inset-0 z-30 flex items-start justify-center overflow-y-auto bg-slate-950/80 p-4"
         >
           <div className="my-auto w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl sm:p-8">
@@ -520,7 +515,7 @@ export default function App() {
               <div>
                 <div className="text-center">
                   <p className="text-xs font-semibold tracking-widest text-sky-400">
-                    MATCH PAUSED
+                    {hud.p1.name}{!isSinglePlayer && ` · ${hud.p2.name}`}
                   </p>
                   <h2 className="font-display mt-1 text-3xl font-extrabold text-white">
                     PAUSED
@@ -531,13 +526,10 @@ export default function App() {
                   {/* 1. Resume */}
                   <button
                     data-testid="pause-resume-btn"
-                    onMouseEnter={() => setPauseFocusIdx(0)}
+                    data-menu-default
+                    data-menu-back
                     onClick={() => engineRef.current?.setPaused(false)}
-                    className={`flex w-full items-center justify-center gap-3 rounded-2xl px-6 py-3.5 font-display text-base font-bold transition ${
-                      pauseFocusIdx === 0
-                        ? 'bg-sky-400 text-slate-950 ring-2 ring-white'
-                        : 'bg-sky-500 text-slate-950 hover:bg-sky-400'
-                    }`}
+                    className="flex w-full items-center justify-center gap-3 rounded-2xl px-6 py-3.5 font-display text-base font-bold transition bg-sky-500 text-slate-950 hover:bg-sky-400"
                   >
                     <Play className="h-5 w-5" />
                     Resume
@@ -546,12 +538,7 @@ export default function App() {
                   {/* 2. Volume Slider (0% - 100%) */}
                   <div
                     data-testid="pause-volume-row"
-                    onMouseEnter={() => setPauseFocusIdx(1)}
-                    className={`rounded-2xl border p-4 transition ${
-                      pauseFocusIdx === 1
-                        ? 'border-sky-400 bg-slate-800'
-                        : 'border-slate-700 bg-slate-950/70'
-                    }`}
+                    className="rounded-2xl border p-4 transition border-slate-700 bg-slate-950/70"
                   >
                     <div className="flex items-center justify-between">
                       <span className="flex items-center gap-2 font-display text-sm font-bold text-white">
@@ -572,6 +559,7 @@ export default function App() {
                     <div className="mt-3 flex items-center gap-3">
                       <button
                         data-testid="volume-down-btn"
+                        data-native-only
                         aria-label="Decrease volume"
                         onClick={() =>
                           engineRef.current?.setVolume(Math.max(0, hud.volume - 10))
@@ -582,6 +570,9 @@ export default function App() {
                       </button>
                       <input
                         data-testid="volume-slider"
+                        data-menu-item
+                        data-menu-volume
+                        aria-label="Volume"
                         type="range"
                         min={0}
                         max={100}
@@ -594,6 +585,7 @@ export default function App() {
                       />
                       <button
                         data-testid="volume-up-btn"
+                        data-native-only
                         aria-label="Increase volume"
                         onClick={() =>
                           engineRef.current?.setVolume(Math.min(100, hud.volume + 10))
@@ -608,13 +600,8 @@ export default function App() {
                   {/* 3. Controls */}
                   <button
                     data-testid="pause-controls-btn"
-                    onMouseEnter={() => setPauseFocusIdx(2)}
                     onClick={() => setPauseSubView('controls')}
-                    className={`flex w-full items-center justify-center gap-3 rounded-2xl border px-6 py-3.5 font-display text-base font-bold transition ${
-                      pauseFocusIdx === 2
-                        ? 'border-sky-400 bg-slate-700 text-white ring-2 ring-sky-400'
-                        : 'border-slate-700 bg-slate-800 text-white hover:bg-slate-700'
-                    }`}
+                    className="flex w-full items-center justify-center gap-3 rounded-2xl border px-6 py-3.5 font-display text-base font-bold transition border-slate-700 bg-slate-800 text-white hover:bg-slate-700"
                   >
                     <Sliders className="h-5 w-5" />
                     Controls
@@ -623,13 +610,8 @@ export default function App() {
                   {/* 4. Restart Match */}
                   <button
                     data-testid="pause-restart-btn"
-                    onMouseEnter={() => setPauseFocusIdx(3)}
-                    onClick={() => engineRef.current?.restartMatch()}
-                    className={`flex w-full items-center justify-center gap-3 rounded-2xl border px-6 py-3.5 font-display text-base font-bold transition ${
-                      pauseFocusIdx === 3
-                        ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200 ring-2 ring-emerald-400'
-                        : 'border-slate-700 bg-slate-800 text-white hover:bg-slate-700'
-                    }`}
+                    onClick={() => setPauseSubView('confirm-restart')}
+                    className="flex w-full items-center justify-center gap-3 rounded-2xl border px-6 py-3.5 font-display text-base font-bold transition border-slate-700 bg-slate-800 text-white hover:bg-slate-700"
                   >
                     <RotateCcw className="h-5 w-5" />
                     Restart Match
@@ -638,23 +620,15 @@ export default function App() {
                   {/* 5. Exit to Main Menu */}
                   <button
                     data-testid="pause-exit-btn"
-                    onMouseEnter={() => setPauseFocusIdx(4)}
-                    onClick={() => {
-                      setConfirmChoice('no');
-                      setPauseSubView('confirm-exit');
-                    }}
-                    className={`flex w-full items-center justify-center gap-3 rounded-2xl border px-6 py-3.5 font-display text-base font-bold transition ${
-                      pauseFocusIdx === 4
-                        ? 'border-amber-400 bg-amber-500/20 text-amber-200 ring-2 ring-amber-400'
-                        : 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
-                    }`}
+                    onClick={() => setPauseSubView('confirm-exit')}
+                    className="flex w-full items-center justify-center gap-3 rounded-2xl border px-6 py-3.5 font-display text-base font-bold transition border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
                   >
                     Exit to Main Menu
                   </button>
                 </div>
 
                 <p className="mt-4 text-center text-xs text-slate-400">
-                  D-Pad / Arrows to select · Left / Right for Volume · Options or Esc to resume
+                  D-pad / Left stick · Cross select · Circle back · Options resume
                 </p>
               </div>
             )}
@@ -678,11 +652,11 @@ export default function App() {
                       Keyboard Backup
                     </p>
                     <p className="mt-2 text-slate-300">
-                      Player 1: WASD Steer · Left Shift Boost · C Brake · Q/E Roll · R Camera
+                      {hud.p1.name}: WASD Steer · Left Shift Boost · C Brake · Q/E Roll · R Camera
                     </p>
                     {!isSinglePlayer && (
                       <p className="mt-1 text-slate-300">
-                        Player 2: Arrow Keys Steer · Right Shift Boost · / Brake · ,/. Roll · M Camera
+                        {hud.p2.name}: Arrow Keys Steer · Right Shift Boost · / Brake · ,/. Roll · M Camera
                       </p>
                     )}
                     <p className="mt-1 text-slate-400">Pause / Resume: Escape</p>
@@ -690,6 +664,8 @@ export default function App() {
                 </div>
                 <button
                   data-testid="controls-back-btn"
+                  data-menu-default
+                  data-menu-back
                   onClick={() => setPauseSubView('main')}
                   className="mt-6 w-full rounded-2xl bg-sky-500 py-3.5 font-display text-base font-bold text-slate-950 hover:bg-sky-400"
                 >
@@ -698,35 +674,31 @@ export default function App() {
               </div>
             )}
 
-            {pauseSubView === 'confirm-exit' && (
-              <div data-testid="exit-confirm-dialog" className="text-center">
+            {(pauseSubView === 'confirm-exit' || pauseSubView === 'confirm-restart') && (
+              <div data-testid={pauseSubView === 'confirm-exit' ? 'exit-confirm-dialog' : 'restart-confirm-dialog'} className="text-center">
                 <AlertTriangle className="mx-auto h-12 w-12 text-amber-400" />
                 <h2 className="font-display mt-3 text-xl font-bold text-white">
-                  Are you sure you want to leave this match?
+                  {pauseSubView === 'confirm-exit' ? 'Are you sure you want to leave this match?' : 'Restart this match?'}
                 </h2>
                 <p className="mt-2 text-sm text-slate-300">
-                  Your current orbital match progress will end and you will return to the main menu.
+                  {pauseSubView === 'confirm-exit' ? 'You will return to the main menu.' : 'Both pilots will start a new match with the same names.'}
                 </p>
                 <div className="mt-6 grid grid-cols-2 gap-4">
                   <button
-                    data-testid="confirm-exit-yes"
-                    onClick={() => engineRef.current?.returnToMenu()}
-                    className={`rounded-2xl py-4 font-display text-lg font-bold transition ${
-                      confirmChoice === 'yes'
-                        ? 'bg-amber-400 text-slate-950 ring-2 ring-white'
-                        : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
-                    }`}
+                    data-testid={pauseSubView === 'confirm-exit' ? 'confirm-exit-yes' : 'confirm-restart-yes'}
+                    onClick={() => pauseSubView === 'confirm-exit'
+                      ? engineRef.current?.returnToMenu()
+                      : engineRef.current?.restartMatch()}
+                    className="rounded-2xl py-4 font-display text-lg font-bold transition bg-amber-500 text-slate-950 hover:bg-amber-400"
                   >
                     YES
                   </button>
                   <button
-                    data-testid="confirm-exit-no"
+                    data-testid={pauseSubView === 'confirm-exit' ? 'confirm-exit-no' : 'confirm-restart-no'}
+                    data-menu-back
+                    data-menu-default
                     onClick={() => setPauseSubView('main')}
-                    className={`rounded-2xl border py-4 font-display text-lg font-bold transition ${
-                      confirmChoice === 'no'
-                        ? 'border-sky-400 bg-sky-500 text-slate-950 ring-2 ring-white'
-                        : 'border-slate-600 bg-slate-800 text-white hover:bg-slate-700'
-                    }`}
+                    className="rounded-2xl border py-4 font-display text-lg font-bold transition border-slate-600 bg-slate-800 text-white hover:bg-slate-700"
                   >
                     NO
                   </button>
@@ -738,9 +710,10 @@ export default function App() {
       )}
 
       {/* Match Results / Winner Announcement */}
-      {hud?.mode === 'results' && (
+      {hud?.mode === 'results' && !contextLost && (
         <div
           data-testid="winner-announcement"
+          data-menu-scope="results"
           className="absolute inset-0 z-30 flex items-start justify-center overflow-y-auto bg-slate-950/80 p-6"
         >
           <div className="my-auto w-full max-w-2xl rounded-3xl border border-slate-700 bg-slate-900 p-8 text-center shadow-2xl">
@@ -750,12 +723,12 @@ export default function App() {
 
             <h2 className="font-display mt-4 text-3xl font-extrabold text-white sm:text-4xl">
               {isSinglePlayer
-                ? 'Mission Complete! · DRAGON-1'
+                ? `${hud.p1.name} · Mission complete`
                 : hud.winner === 1
-                  ? 'Player 1 Wins! · DRAGON-1'
+                  ? `${hud.p1.name} wins!`
                   : hud.winner === 2
-                    ? 'Player 2 Wins! · ORION-2'
-                    : 'Cosmic Tie! Great Flying!'}
+                    ? `${hud.p2.name} wins!`
+                    : `${hud.p1.name} and ${hud.p2.name} tie!`}
             </h2>
             <p className="mt-2 text-sm text-slate-300">
               3-Minute Orbital Rescue Match Complete
@@ -782,6 +755,8 @@ export default function App() {
 
             <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
               <button
+                data-menu-default
+                data-testid="quick-rematch"
                 onClick={() => engineRef.current?.startMissionMatch(hud.playerCount)}
                 className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-400 px-6 py-3.5 font-display text-base font-bold text-slate-950 hover:bg-emerald-300"
               >
@@ -796,6 +771,7 @@ export default function App() {
                 Flight Test
               </button>
               <button
+                data-menu-back
                 onClick={() => engineRef.current?.returnToMenu()}
                 className="rounded-2xl border border-slate-600 bg-slate-800 px-6 py-3.5 font-semibold text-white hover:bg-slate-700"
               >
@@ -901,7 +877,7 @@ function PlayerHudPanel({
       >
         <div className="flex items-center gap-2">
           <span className={`font-display text-sm font-bold ${accentText}`}>
-            {singlePlayer ? 'Pilot' : player.name}
+            {player.name}
           </span>
           <span className="text-xs text-slate-400">{player.callsign}</span>
         </div>
@@ -972,7 +948,7 @@ function PlayerHudPanel({
             className="h-3.5 w-3.5"
             style={{ transform: `rotate(${arrowAngle}deg)` }}
           />
-          {isMission ? 'Next Ring' : 'ISS'}: {player.nextRingDistance}m · {guidance}
+          {isMission ? player.nextRingName : 'ISS'}: {player.nextRingDistance}m · {guidance}
         </span>
         {isMission && (
           <>

@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { chromium } = require('/usr/local/share/bun-global/node_modules/playwright');
+const { chromium } = require(process.env.ORBIT_PLAYWRIGHT || 'playwright');
 
 async function run() {
   const browser = await chromium.launch({
     headless: true,
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl'],
+    executablePath: process.env.ORBIT_CHROMIUM,
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--enable-unsafe-swiftshader'],
   });
 
   try {
@@ -38,6 +39,7 @@ async function run() {
       '1P menu must NOT show missing 2nd controller warning',
     );
     await page.getByTestId('start-mission-btn').click();
+    await page.getByTestId('launch-match').click();
     await page.waitForSelector('[data-testid="hud-p1"]');
 
     assert.equal(await page.getByTestId('hud-p2').count(), 0, '1P mode must NOT render Player 2 HUD');
@@ -84,6 +86,7 @@ async function run() {
     assert.ok(warningMenu && warningMenu.length > 10, '2P menu must show missing 2nd controller warning');
 
     await page.getByTestId('start-flight-test-btn').click();
+    await page.getByTestId('launch-match').click();
     await page.waitForSelector('[data-testid="hud-p1"]');
     await page.waitForSelector('[data-testid="hud-p2"]');
     await page.waitForSelector('[data-testid="split-screen-divider"]');
@@ -214,20 +217,20 @@ async function run() {
     assert.equal(await page.getByTestId('volume-value').textContent(), '75%');
 
     // Focus Resume (idx 0), then Controller D-Pad Down -> Volume (idx 1), then D-Pad Left -> 70%
-    await page.getByTestId('pause-resume-btn').hover();
+    await page.getByTestId('pause-resume-btn').focus();
     await page.evaluate(() => {
-      window.__mockGamepads[1].buttons[13] = { pressed: true, value: 1 }; // D-Pad Down
+      window.__mockGamepads[0].buttons[13] = { pressed: true, value: 1 }; // D-Pad Down
     });
     await page.waitForFunction(() =>
-      document.querySelector('[data-testid="pause-volume-row"]')?.className.includes('border-sky-400'),
+      document.activeElement?.getAttribute('data-testid') === 'volume-slider',
     );
     await page.evaluate(() => {
-      window.__mockGamepads[1].buttons[13] = { pressed: false, value: 0 };
-      window.__mockGamepads[1].buttons[14] = { pressed: true, value: 1 }; // D-Pad Left
+      window.__mockGamepads[0].buttons[13] = { pressed: false, value: 0 };
+      window.__mockGamepads[0].buttons[14] = { pressed: true, value: 1 }; // D-Pad Left
     });
     await page.waitForFunction(() => document.querySelector('[data-testid="volume-value"]')?.textContent === '70%');
     await page.evaluate(() => {
-      window.__mockGamepads[1].buttons[14] = { pressed: false, value: 0 };
+      window.__mockGamepads[0].buttons[14] = { pressed: false, value: 0 };
     });
 
     // Press Options on Controller 1 -> resumes gameplay cleanly
@@ -247,6 +250,7 @@ async function run() {
     assert.equal(await page.getByTestId('volume-value').textContent(), '70%', 'Volume must persist while game stays open');
 
     await page.getByTestId('pause-restart-btn').click();
+    await page.getByTestId('confirm-restart-yes').click();
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="pause-menu"]').length === 0);
     const restartedTimer = await page.getByTestId('flight-timer').textContent();
     assert.ok(restartedTimer === '03:00' || restartedTimer === '02:59', `Expected timer reset near 03:00, got ${restartedTimer}`);

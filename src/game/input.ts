@@ -45,7 +45,7 @@ export interface InputSampleResult {
   missingSecondController: boolean;
   controllerWarning: string | null;
   pausePressed: boolean;
-  menuNav: MenuNavigationInput;
+  menuNav: [MenuNavigationInput, MenuNavigationInput];
 }
 
 export class InputManager {
@@ -56,21 +56,17 @@ export class InputManager {
   private prevOptionsP2 = false;
   private lastPauseTriggerTime = 0;
 
-  private prevMenuUp = false;
-  private prevMenuDown = false;
-  private prevMenuLeft = false;
-  private prevMenuRight = false;
-  private prevMenuConfirm = false;
+  private previousMenu: [number, number] = [0, 0];
+  private menuMode = true;
 
   private pendingCamToggleP1 = false;
   private pendingCamToggleP2 = false;
   private pendingPauseToggle = false;
-  private pendingMenuUp = false;
-  private pendingMenuDown = false;
-  private pendingMenuConfirm = false;
   private listenersAttached = false;
 
   private onKeyDown = (e: KeyboardEvent) => {
+    if (e.code !== 'Escape' && e.target instanceof HTMLElement
+        && e.target.closest('input, select, textarea, [contenteditable]')) return;
     this.keys.add(e.code);
     if (!e.repeat) {
       if (e.code === 'KeyR' || e.code === 'Tab') {
@@ -82,24 +78,8 @@ export class InputManager {
       if (e.code === 'Escape') {
         this.pendingPauseToggle = true;
       }
-      if (e.code === 'ArrowUp' || e.code === 'KeyW') {
-        this.pendingMenuUp = true;
-      }
-      if (e.code === 'ArrowDown' || e.code === 'KeyS') {
-        this.pendingMenuDown = true;
-      }
-      if (e.code === 'Enter') {
-        this.pendingMenuConfirm = true;
-      }
     }
-    if (
-      e.code === 'ArrowUp' ||
-      e.code === 'ArrowDown' ||
-      e.code === 'ArrowLeft' ||
-      e.code === 'ArrowRight' ||
-      e.code === 'Space' ||
-      e.code === 'Tab'
-    ) {
+    if (!this.menuMode && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) {
       e.preventDefault();
     }
   };
@@ -133,6 +113,10 @@ export class InputManager {
     window.removeEventListener('gamepadconnected', this.onGamepadConnected);
     window.removeEventListener('gamepaddisconnected', this.onGamepadDisconnected);
     this.listenersAttached = false;
+  }
+
+  public setMenuMode(menu: boolean) {
+    this.menuMode = menu;
   }
 
   public requestCameraToggle(playerId: 1 | 2) {
@@ -206,40 +190,10 @@ export class InputManager {
       this.lastPauseTriggerTime = nowMs;
     }
 
-    // Menu Navigation (D-Pad / Left Stick / Keyboard) for Pause Menu & Volume Slider
-    const navUpHeld = g1.dpadUp || g2.dpadUp || g1.pitch < -0.55 || g2.pitch < -0.55;
-    const navDownHeld = g1.dpadDown || g2.dpadDown || g1.pitch > 0.55 || g2.pitch > 0.55;
-    const navLeftHeld =
-      g1.dpadLeft ||
-      g2.dpadLeft ||
-      g1.yaw < -0.45 ||
-      g2.yaw < -0.45 ||
-      this.keys.has('ArrowLeft') ||
-      this.keys.has('KeyA');
-    const navRightHeld =
-      g1.dpadRight ||
-      g2.dpadRight ||
-      g1.yaw > 0.45 ||
-      g2.yaw > 0.45 ||
-      this.keys.has('ArrowRight') ||
-      this.keys.has('KeyD');
-    const navConfirmHeld = g1.crossHeld || g2.crossHeld;
-
-    const menuNav: MenuNavigationInput = {
-      up: (navUpHeld && !this.prevMenuUp) || this.pendingMenuUp,
-      down: (navDownHeld && !this.prevMenuDown) || this.pendingMenuDown,
-      left: navLeftHeld ? 1 : 0,
-      right: navRightHeld ? 1 : 0,
-      leftEdge: navLeftHeld && !this.prevMenuLeft,
-      rightEdge: navRightHeld && !this.prevMenuRight,
-      confirm: (navConfirmHeld && !this.prevMenuConfirm) || this.pendingMenuConfirm,
-    };
-
-    this.prevMenuUp = navUpHeld;
-    this.prevMenuDown = navDownHeld;
-    this.prevMenuLeft = navLeftHeld;
-    this.prevMenuRight = navRightHeld;
-    this.prevMenuConfirm = navConfirmHeld;
+    const menuNav: [MenuNavigationInput, MenuNavigationInput] = [
+      this.readMenu(pad0, g1, 0),
+      this.readMenu(pad1, g2, 1),
+    ];
 
     const p1: PlayerInput = {
       yaw: clampUnit(g1.yaw + kP1Yaw),
@@ -266,9 +220,6 @@ export class InputManager {
     this.pendingCamToggleP1 = false;
     this.pendingCamToggleP2 = false;
     this.pendingPauseToggle = false;
-    this.pendingMenuUp = false;
-    this.pendingMenuDown = false;
-    this.pendingMenuConfirm = false;
 
     const missingSecondController = !p2Controller.connected;
     let controllerWarning: string | null = null;
@@ -289,6 +240,36 @@ export class InputManager {
       controllerWarning,
       pausePressed,
       menuNav,
+    };
+  }
+
+  private readMenu(
+    pad: GamepadLike | null,
+    flight: ReturnType<InputManager['readGamepad']>,
+    slot: 0 | 1,
+  ): MenuNavigationInput {
+    const held = [
+      flight.dpadUp || flight.pitch < -0.55,
+      flight.dpadDown || flight.pitch > 0.55,
+      flight.dpadLeft || flight.yaw < -0.55,
+      flight.dpadRight || flight.yaw > 0.55,
+      flight.crossHeld,
+      pad?.buttons[1]?.pressed,
+      pad?.buttons[4]?.pressed,
+      pad?.buttons[5]?.pressed,
+    ].reduce((mask, pressed, index) => pressed ? mask | (1 << index) : mask, 0);
+    // Button edges on the first visible sample also wake a browser gamepad.
+    const edges = held & ~this.previousMenu[slot];
+    this.previousMenu[slot] = held;
+    return {
+      up: Boolean(edges & 1),
+      down: Boolean(edges & 2),
+      left: Boolean(edges & 4),
+      right: Boolean(edges & 8),
+      confirm: Boolean(edges & 16),
+      back: Boolean(edges & 32),
+      previousTab: Boolean(edges & 64),
+      nextTab: Boolean(edges & 128),
     };
   }
 

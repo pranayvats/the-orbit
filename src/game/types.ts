@@ -26,11 +26,12 @@ export interface PlayerInput {
 export interface MenuNavigationInput {
   up: boolean;
   down: boolean;
-  left: number; // -1..1 continuous or step
-  right: number;
-  leftEdge: boolean;
-  rightEdge: boolean;
+  left: boolean;
+  right: boolean;
   confirm: boolean;
+  back: boolean;
+  previousTab: boolean;
+  nextTab: boolean;
 }
 
 export interface PlayerState {
@@ -53,6 +54,7 @@ export interface PlayerState {
   shieldCooldown: number;
   rescuingProgress: number; // 0 to 1
   nextRingDistance: number;
+  nextRingName: string;
   nextRingBehind?: boolean;
   nextRingOutside?: boolean;
   nextRingDir: [number, number]; // camera-relative screen direction (-1..1)

@@ -46,3 +46,12 @@
   font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
 }
+
+[data-menu-scope] :is(button, select, input):focus {
+  outline: 2px solid #f8fafc;
+  outline-offset: 3px;
+}
+
+[data-testid="pause-volume-row"]:focus-within {
+  border-color: #38bdf8;
+}

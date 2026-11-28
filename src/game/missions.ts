@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CHECKPOINTS, projectConstellation } from './checkpoints';
 import { createSolarPanelTexture } from './textures';
 import { soundManager } from './sound';
 import { resetShipPhysics, type ShipPhysics } from './physics';
@@ -6,6 +7,8 @@ import type { DebrisItem } from './world';
 
 export interface RaceRing {
   group: THREE.Group;
+  name: string;
+  sign: THREE.Sprite;
   position: THREE.Vector3;
   normal: THREE.Vector3;
   p1Marker: THREE.Mesh;
@@ -61,8 +64,8 @@ const _segment = new THREE.Vector3();
 const _segmentToPoint = new THREE.Vector3();
 
 // If a pilot strays this far from their active checkpoint, return them to its approach side.
-export const RING_RETURN_DISTANCE = 92;
-export const RING_RETURN_OFFSET = 28;
+export const RING_RETURN_DISTANCE = 115;
+export const RING_RETURN_OFFSET = 30;
 
 /** Squared distance from a point to the ship's movement segment for fast-pass pickup checks. */
 function distanceToMovementSegmentSquared(
@@ -173,44 +176,33 @@ export class MissionManager {
   }
 
   private buildRings() {
-    // 8 orbital checkpoints forming an approachable 3D circuit around Earth's sunlit limb & ISS
-    const waypoints = [
-      new THREE.Vector3(0, 274, -22),
-      new THREE.Vector3(44, 278, -55),
-      new THREE.Vector3(68, 272, -108),
-      new THREE.Vector3(36, 266, -155),
-      new THREE.Vector3(-24, 268, -162),
-      new THREE.Vector3(-68, 276, -118),
-      new THREE.Vector3(-56, 282, -62),
-      new THREE.Vector3(-22, 276, -24),
-    ];
-
-    const ringGeo = new THREE.TorusGeometry(9.5, 0.24, 10, 32);
+    const waypoints = CHECKPOINTS.map(({ position }) => new THREE.Vector3(...position));
+    const ringGeo = new THREE.TorusGeometry(11.5, 0.24, 10, 32);
     const ringMat = new THREE.MeshStandardMaterial({
       color: 0xcbd5e1,
       roughness: 0.35,
       metalness: 0.82,
     });
-    const innerGlowGeo = new THREE.TorusGeometry(9.1, 0.08, 8, 32);
+    const innerGlowGeo = new THREE.TorusGeometry(11.1, 0.08, 8, 32);
     const innerGlowMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
       opacity: 0.4,
     });
     // Bright player-coloured target rings make the next checkpoint stand out at a distance.
-    const p1MarkerGeo = new THREE.TorusGeometry(11.1, 0.42, 10, 48);
+    const p1MarkerGeo = new THREE.TorusGeometry(13.1, 0.42, 10, 48);
     const p1MarkerMat = new THREE.MeshBasicMaterial({
       color: 0x38d9ff,
       transparent: true,
       opacity: 1,
     });
-    const p2MarkerGeo = new THREE.TorusGeometry(11.8, 0.42, 10, 48);
+    const p2MarkerGeo = new THREE.TorusGeometry(13.8, 0.42, 10, 48);
     const p2MarkerMat = new THREE.MeshBasicMaterial({
       color: 0xffb52e,
       transparent: true,
       opacity: 1,
     });
-    const p1GlowGeo = new THREE.TorusGeometry(13.2, 0.95, 8, 48);
+    const p1GlowGeo = new THREE.TorusGeometry(15.2, 0.95, 8, 48);
     const p1GlowMat = new THREE.MeshBasicMaterial({
       color: 0x0ea5e9,
       transparent: true,
@@ -218,7 +210,7 @@ export class MissionManager {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    const p2GlowGeo = new THREE.TorusGeometry(13.9, 0.95, 8, 48);
+    const p2GlowGeo = new THREE.TorusGeometry(15.9, 0.95, 8, 48);
     const p2GlowMat = new THREE.MeshBasicMaterial({
       color: 0xf59e0b,
       transparent: true,
@@ -245,11 +237,13 @@ export class MissionManager {
     for (let i = 0; i < waypoints.length; i++) {
       const pos = waypoints[i];
       const nextPos = waypoints[(i + 1) % waypoints.length];
-      const normal = nextPos.clone().sub(pos).normalize();
+      const previousPos = waypoints[(i + waypoints.length - 1) % waypoints.length];
+      const normal = nextPos.clone().sub(pos).normalize()
+        .add(pos.clone().sub(previousPos).normalize()).normalize();
 
       const group = new THREE.Group();
       group.position.copy(pos);
-      group.lookAt(nextPos);
+      group.lookAt(pos.clone().add(normal));
 
       const mainRing = new THREE.Mesh(ringGeo, ringMat);
       const innerGlow = new THREE.Mesh(innerGlowGeo, innerGlowMat);
@@ -257,25 +251,87 @@ export class MissionManager {
       const p2Marker = new THREE.Mesh(p2MarkerGeo, p2MarkerMat);
       const p1Glow = new THREE.Mesh(p1GlowGeo, p1GlowMat);
       const p2Glow = new THREE.Mesh(p2GlowGeo, p2GlowMat);
+      p1Marker.layers.set(1);
+      p1Glow.layers.set(1);
+      p2Marker.layers.set(2);
+      p2Glow.layers.set(2);
       p1Marker.visible = false;
       p2Marker.visible = false;
       p1Glow.visible = false;
       p2Glow.visible = false;
 
-      group.add(mainRing, innerGlow, p1Glow, p2Glow, p1Marker, p2Marker);
+      const sign = this.buildCheckpointSign(CHECKPOINTS[i]);
+      sign.position.set(0, 21, 0);
+      group.add(mainRing, innerGlow, p1Glow, p2Glow, p1Marker, p2Marker, sign);
       this.root.add(group);
 
       this.rings.push({
         group,
+        name: CHECKPOINTS[i].name,
+        sign,
         position: pos.clone(),
         normal,
         p1Marker,
         p2Marker,
         p1Glow,
         p2Glow,
-        radius: 9.2,
+        radius: 11.2,
       });
     }
+  }
+
+  private buildCheckpointSign(checkpoint: typeof CHECKPOINTS[number]) {
+    const material = new THREE.SpriteMaterial({ transparent: true, depthWrite: false, toneMapped: false });
+    this.disposables.push(material);
+    const sign = new THREE.Sprite(material);
+    sign.scale.set(26, 13, 1);
+    if (typeof document === 'undefined') return sign;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 384;
+    canvas.height = 192;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return sign;
+
+    const lines = projectConstellation(checkpoint.lines);
+    const points = lines.flat();
+    const xs = points.map(([x]) => x);
+    const ys = points.map(([, y]) => y);
+    const left = Math.min(...xs);
+    const right = Math.max(...xs);
+    const top = Math.min(...ys);
+    const bottom = Math.max(...ys);
+    const scale = Math.min(180 / (right - left), 97 / (bottom - top));
+    const toCanvas = ([x, y]: readonly [number, number]) => [
+      192 + (x - (left + right) / 2) * scale,
+      58 + (y - (top + bottom) / 2) * scale,
+    ] as const;
+
+    ctx.strokeStyle = '#7596b3';
+    ctx.lineWidth = 1.8;
+    for (const line of lines) {
+      ctx.beginPath();
+      ctx.moveTo(...toCanvas(line[0]));
+      line.slice(1).forEach((star) => ctx.lineTo(...toCanvas(star)));
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#cde7ff';
+    for (const star of points) {
+      ctx.beginPath();
+      ctx.arc(...toCanvas(star), 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.font = 'bold 34px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#07101d';
+    ctx.lineWidth = 7;
+    ctx.strokeText(checkpoint.name.toUpperCase(), 192, 158);
+    ctx.fillText(checkpoint.name.toUpperCase(), 192, 158);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    material.map = texture;
+    this.disposables.push(texture);
+    return sign;
   }
 
   private buildCapsules() {
@@ -403,6 +459,8 @@ export class MissionManager {
 
   private updateRingMarkers() {
     for (let i = 0; i < this.rings.length; i++) {
+      const active = i === this.state.nextRingP1 || (this.playerCount === 2 && i === this.state.nextRingP2);
+      this.rings[i].sign.material.opacity = active ? 0.94 : 0.43;
       this.rings[i].p1Marker.visible = i === this.state.nextRingP1;
       this.rings[i].p2Marker.visible =
         this.playerCount === 2 && i === this.state.nextRingP2;
@@ -412,9 +470,18 @@ export class MissionManager {
     }
   }
 
+  public getNextRing(playerId: 1 | 2) {
+    return this.rings[playerId === 1 ? this.state.nextRingP1 : this.state.nextRingP2];
+  }
+
   public getNextRingPosition(playerId: 1 | 2): THREE.Vector3 {
-    const idx = playerId === 1 ? this.state.nextRingP1 : this.state.nextRingP2;
-    return this.rings[idx].position;
+    return this.getNextRing(playerId).position;
+  }
+
+  public getStartingPosition(lane: -1 | 0 | 1) {
+    const first = this.rings[0];
+    const side = new THREE.Vector3(first.normal.z, 0, -first.normal.x).normalize();
+    return first.position.clone().addScaledVector(first.normal, -36).addScaledVector(side, lane * 7);
   }
 
   public update(
@@ -480,7 +547,7 @@ export class MissionManager {
       this.state.nextRingP1 = (this.state.nextRingP1 + 1) % this.rings.length;
       this.updateRingMarkers();
       soundManager.playRingPass();
-      eventP1 = 'Orbital Ring! +100';
+      eventP1 = `${ring1.name} cleared! +100`;
     }
 
     if (playerCount === 2) {
@@ -509,7 +576,7 @@ export class MissionManager {
         this.state.nextRingP2 = (this.state.nextRingP2 + 1) % this.rings.length;
         this.updateRingMarkers();
         soundManager.playRingPass();
-        eventP2 = 'Orbital Ring! +100';
+        eventP2 = `${ring2.name} cleared! +100`;
       }
     }
 

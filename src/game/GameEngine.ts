@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GRAPHICS_QUALITY, type GraphicsPreset, type GraphicsTier } from './graphics';
-import { InputManager } from './input';
+import { InputManager, type InputSampleResult } from './input';
 import { MissionManager } from './missions';
 import { ThrusterParticleSystem } from './particles';
 import {
@@ -71,6 +71,8 @@ export class GameEngine {
   private ship1: ShipPhysics;
   private ship2: ShipPhysics;
   private input: InputManager;
+  private sampled: InputSampleResult;
+  private pilotNames = ['Player 1', 'Player 2'];
   private isSoftwareGl: boolean;
   private environment: THREE.WebGLRenderTarget;
 
@@ -98,14 +100,14 @@ export class GameEngine {
   private fpsAcc = 0;
   private currentFps = 60;
   private onHudUpdate: (snapshot: HudSnapshot) => void;
-  private onMenuNav?: (nav: MenuNavigationInput) => void;
+  private onMenuNav?: (nav: [MenuNavigationInput, MenuNavigationInput], p1Connected: boolean, p2Connected: boolean) => void;
   private onContextLostCb?: (lost: boolean) => void;
 
   constructor(
     container: HTMLElement,
     onHudUpdate: (snapshot: HudSnapshot) => void,
     onContextLost?: (lost: boolean) => void,
-    onMenuNav?: (nav: MenuNavigationInput) => void,
+    onMenuNav?: (nav: [MenuNavigationInput, MenuNavigationInput], p1Connected: boolean, p2Connected: boolean) => void,
     graphicsPreset: GraphicsPreset = 'auto',
   ) {
     this.container = container;
@@ -152,6 +154,8 @@ export class GameEngine {
     const halfW = Math.floor(w / 2);
     this.camP1 = new THREE.PerspectiveCamera(64, halfW / h, 0.09, 2600);
     this.camP2 = new THREE.PerspectiveCamera(64, (w - halfW) / h, 0.09, 2600);
+    this.camP1.layers.enable(1);
+    this.camP2.layers.enable(2);
 
     this.world = createOrbitalWorld(this.scene, this.isSoftwareGl, maxAnisotropy);
     this.missions = new MissionManager(this.scene, maxAnisotropy);
@@ -173,6 +177,7 @@ export class GameEngine {
 
     this.input = new InputManager();
     this.input.attach();
+    this.sampled = this.input.poll();
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camP1);
@@ -196,8 +201,12 @@ export class GameEngine {
     }
   }
 
-  public setMenuNavHandler(cb: (nav: MenuNavigationInput) => void) {
+  public setMenuNavHandler(cb: (nav: [MenuNavigationInput, MenuNavigationInput], p1Connected: boolean, p2Connected: boolean) => void) {
     this.onMenuNav = cb;
+  }
+
+  public setPilotNames(player1: string, player2: string) {
+    this.pilotNames = [player1.trim() || 'Player 1', player2.trim() || 'Player 2'];
   }
 
   public setPlayerCount(count: PlayerCount) {
@@ -236,10 +245,10 @@ export class GameEngine {
       const target2 = this.missions.getNextRingPosition(2);
       resetShipPhysics(
         this.ship1,
-        playerCount === 1 ? P1_SOLO_SPAWN : P1_SPAWN,
+        this.missions.getStartingPosition(playerCount === 1 ? 0 : -1),
         target1,
       );
-      resetShipPhysics(this.ship2, P2_SPAWN, target2);
+      resetShipPhysics(this.ship2, this.missions.getStartingPosition(1), target2);
     } else {
       this.missions.setActive(false, playerCount);
       this.eventP1 = null;
@@ -419,15 +428,17 @@ export class GameEngine {
     }
 
     const sampled = this.input.poll(undefined, now);
+    this.sampled = sampled;
 
     // Handle Options button / Escape pause toggle cleanly
     if (sampled.pausePressed && (this.mode === 'flight-test' || this.mode === 'mission')) {
       this.togglePause();
     }
 
-    // Forward controller/keyboard menu navigation while paused
-    if (this.paused && this.onMenuNav) {
-      this.onMenuNav(sampled.menuNav);
+    const menuMode = this.paused || this.mode === 'menu' || this.mode === 'results';
+    this.input.setMenuMode(menuMode);
+    if (menuMode && !sampled.pausePressed) {
+      this.onMenuNav?.(sampled.menuNav, sampled.p1Controller.connected, sampled.p2Controller.connected);
     }
 
     if (this.mode === 'menu' || this.mode === 'results') {
@@ -720,7 +731,7 @@ export class GameEngine {
     };
   }
 
-  private emitHud(sampled = this.input.poll()) {
+  private emitHud(sampled = this.sampled) {
     const m = this.missions.state;
     const target1 =
       this.mode === 'mission'
@@ -736,7 +747,7 @@ export class GameEngine {
 
     const p1: PlayerState = {
       id: 1,
-      name: 'Player 1',
+      name: this.pilotNames[0],
       callsign: 'DRAGON-1',
       accentColor: '#38bdf8',
       position: [
@@ -758,6 +769,7 @@ export class GameEngine {
       shieldCooldown: this.ship1.shieldCooldown,
       rescuingProgress: m.rescuingProgressP1,
       nextRingDistance: hint1.distance,
+      nextRingName: this.missions.getNextRing(1).name,
       nextRingDir: hint1.dir,
       nextRingBehind: hint1.behind,
       nextRingOutside: hint1.outside,
@@ -765,7 +777,7 @@ export class GameEngine {
 
     const p2: PlayerState = {
       id: 2,
-      name: 'Player 2',
+      name: this.pilotNames[1],
       callsign: 'ORION-2',
       accentColor: '#f59e0b',
       position: [
@@ -787,6 +799,7 @@ export class GameEngine {
       shieldCooldown: this.ship2.shieldCooldown,
       rescuingProgress: m.rescuingProgressP2,
       nextRingDistance: hint2.distance,
+      nextRingName: this.missions.getNextRing(2).name,
       nextRingDir: hint2.dir,
       nextRingBehind: hint2.behind,
       nextRingOutside: hint2.outside,

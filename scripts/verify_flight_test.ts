@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { CHECKPOINTS } from '../src/game/checkpoints';
+import { ISS_POSITION, ORBIT_MAX_RADIUS, ORBIT_MIN_RADIUS } from '../src/game/world';
 import { InputManager, type GamepadLike } from '../src/game/input';
 import { MissionManager, RING_RETURN_DISTANCE, RING_RETURN_OFFSET } from '../src/game/missions';
 import {
@@ -275,6 +277,8 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
     strokeStyle: '',
     lineWidth: 1,
     fillRect: () => {},
+    fillText: () => {},
+    strokeText: () => {},
     strokeRect: () => {},
     beginPath: () => {},
     moveTo: () => {},
@@ -313,8 +317,7 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
   const missions = new MissionManager(scene, 1);
   missions.setActive(true, 2);
 
-  const ringCenter = new THREE.Vector3(0, 274, -22);
-  const ringNormal = new THREE.Vector3(44, 4, -33).normalize();
+  const { position: ringCenter, normal: ringNormal, radius } = missions.getNextRing(1);
   const ship1 = createShipPhysics(
     1,
     ringCenter.clone().addScaledVector(ringNormal, 5),
@@ -336,7 +339,7 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
   const edgeOffset = new THREE.Vector3(1, 0, 0)
     .addScaledVector(ringNormal, -ringNormal.x)
     .normalize()
-    .multiplyScalar(10);
+    .multiplyScalar(radius + 1);
   ship1.position.copy(ringCenter).addScaledVector(ringNormal, 6).add(edgeOffset);
   missions.update(1 / 60, 1.024, ship1, ship2, [], 2);
   ship1.position.copy(ringCenter).addScaledVector(ringNormal, -6).add(edgeOffset);
@@ -396,6 +399,30 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
   assert.ok(result.eventP1?.includes('returned to ring'), 'Pilot should receive a return notice');
   missions.dispose();
   console.log('[PASS] Straying beyond checkpoint distance returns pilot behind the active ring');
+}
+
+// 10. Every checkpoint opening, respawn point and straight approach fits in orbit.
+{
+  const course = CHECKPOINTS.map(({ position }) => new THREE.Vector3(...position));
+  const names = new Set(CHECKPOINTS.map(({ name }) => name));
+  assert.equal(names.size, course.length);
+  for (const [index, center] of course.entries()) {
+    const previous = course[(index + course.length - 1) % course.length];
+    const next = course[(index + 1) % course.length];
+    const inbound = center.clone().sub(previous).normalize();
+    const outbound = next.clone().sub(center).normalize();
+    const normal = inbound.clone().add(outbound).normalize();
+    const spawn = center.clone().addScaledVector(normal, -RING_RETURN_OFFSET);
+    assert(center.length() + 11.2 < ORBIT_MAX_RADIUS, 'Entire checkpoint opening should fit inside the upper flight boundary');
+    assert(center.length() - 11.2 > ORBIT_MIN_RADIUS);
+    assert(spawn.length() < ORBIT_MAX_RADIUS && spawn.length() > ORBIT_MIN_RADIUS);
+    assert(center.distanceTo(next) < RING_RETURN_DISTANCE - 35, 'A pilot following the course should have room to turn');
+    assert(inbound.angleTo(outbound) < Math.PI / 3);
+    const approach = new THREE.Line3(previous, center);
+    const closest = approach.closestPointToPoint(ISS_POSITION, true, new THREE.Vector3());
+    assert(closest.distanceTo(ISS_POSITION) > 32, 'Keep approaches outside the ISS truss and solar wings');
+  }
+  console.log('[PASS] Course geometry clears the ISS and the inner and outer flight boundaries');
 }
 
 console.log('=== ALL UNIT & INTEGRATION TESTS PASSED ===');
