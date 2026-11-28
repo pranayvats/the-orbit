@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { CHECKPOINTS } from '../src/game/checkpoints';
+import { ISS_POSITION, ORBIT_MAX_RADIUS, ORBIT_MIN_RADIUS } from '../src/game/world';
 import { InputManager, type GamepadLike } from '../src/game/input';
-import { MissionManager } from '../src/game/missions';
+import { MissionManager, RING_RETURN_DISTANCE, RING_RETURN_OFFSET } from '../src/game/missions';
 import {
   createShipPhysics,
   updatePlayerCamera,
   updateShipPhysics,
 } from '../src/game/physics';
 import { soundManager } from '../src/game/sound';
+import { shouldAutoPauseForVisibility } from '../src/game/GameEngine';
 
 function makePad(
   index: number,
@@ -52,6 +55,17 @@ function makePad(
 }
 
 console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
+
+// 0. A hidden browser tab pauses active matches, but not menus or finished games.
+{
+  assert.equal(shouldAutoPauseForVisibility(true, 'mission', false), true);
+  assert.equal(shouldAutoPauseForVisibility(true, 'flight-test', false), true);
+  assert.equal(shouldAutoPauseForVisibility(false, 'mission', false), false);
+  assert.equal(shouldAutoPauseForVisibility(true, 'menu', false), false);
+  assert.equal(shouldAutoPauseForVisibility(true, 'results', false), false);
+  assert.equal(shouldAutoPauseForVisibility(true, 'mission', true), false);
+  console.log('[PASS] Hidden-tab auto-pause only affects active, unpaused gameplay');
+}
 
 // 1. Test missing 2nd controller warning (0 controllers and 1 controller)
 {
@@ -119,7 +133,7 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
   console.log('[PASS] Controller index 0 -> P1 only & index 1 -> P2 only isolation');
 }
 
-// 3. Test keyboard backup independence (WASD + L-Shift vs Arrows + R-Shift)
+// 3. Test keyboard backup independence (W/F/A/D + L-Shift vs Arrows + R-Shift)
 {
   const input = new InputManager();
   input.setSyntheticKey('KeyW', true);
@@ -146,7 +160,32 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
   assert.equal(kbP2.p2.pitch, -1);
   assert.equal(kbP2.p2.yaw, -1);
   assert.equal(kbP2.p2.throttle, 1);
-  console.log('[PASS] Keyboard backup isolation (WASD + L-Shift vs Arrows + R-Shift)');
+  input.clearAllKeys();
+  input.setSyntheticKey('KeyS', true);
+  input.setSyntheticKey('ShiftLeft', true);
+  const keyboardBrake = input.poll([null, null]).p1;
+  assert.equal(keyboardBrake.brake, 1);
+  assert.equal(keyboardBrake.pitch, 0);
+  assert.equal(keyboardBrake.throttle, 0);
+
+  input.clearAllKeys();
+  input.setSyntheticKey('KeyF', true);
+  assert.equal(input.poll([null, null]).p1.pitch, 1);
+  input.clearAllKeys();
+
+  const controllerBrake = input.poll([makePad(0, 'DualShock 4', { l2: 1, r2: 1 }), null]).p1;
+  assert.equal(controllerBrake.brake, 1);
+  assert.equal(controllerBrake.pitch, 0);
+  assert.equal(controllerBrake.throttle, 0);
+  const ship = createShipPhysics(1, new THREE.Vector3(0, 274, 16), new THREE.Vector3(0, 274, -70));
+  ship.boostRemaining = 0.9;
+  const startingSpeed = ship.speed;
+  const startingHeading = ship.quaternion.clone();
+  updateShipPhysics(ship, controllerBrake, 1 / 60);
+  assert(ship.speed < startingSpeed, 'Brake must slow the ship during a checkpoint boost');
+  assert(ship.quaternion.angleTo(startingHeading) < 1e-6, 'Brake alone must preserve heading');
+
+  console.log('[PASS] Keyboard backup isolation (W/F/A/D + L-Shift vs Arrows + R-Shift)');
 }
 
 // 4. Test independent spacecraft physics & independent split-screen cameras
@@ -263,6 +302,8 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
     strokeStyle: '',
     lineWidth: 1,
     fillRect: () => {},
+    fillText: () => {},
+    strokeText: () => {},
     strokeRect: () => {},
     beginPath: () => {},
     moveTo: () => {},
@@ -293,6 +334,120 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
   assert.equal(missions.state.scoreP2, 0, '1P mode must keep P2 score at 0 even if ship2 overlaps ring');
   assert.equal(missions.state.ringsP2, 0, '1P mode must ignore ship2 rings');
   console.log('[PASS] MissionManager 1P mode ignores Player 2 completely');
+}
+
+// 8. Test checkpoint plane-crossing and fair simultaneous capsule pickups
+{
+  const scene = new THREE.Scene();
+  const missions = new MissionManager(scene, 1);
+  missions.setActive(true, 2);
+
+  const { position: ringCenter, normal: ringNormal, radius } = missions.getNextRing(1);
+  const ship1 = createShipPhysics(
+    1,
+    ringCenter.clone().addScaledVector(ringNormal, 5),
+    ringCenter,
+  );
+  const ship2 = createShipPhysics(
+    2,
+    new THREE.Vector3(150, 274, -150),
+    ringCenter,
+  );
+
+  // Moving close to the ring while staying on the same side must not count.
+  missions.update(1 / 60, 1, ship1, ship2, [], 2);
+  ship1.position.copy(ringCenter).addScaledVector(ringNormal, 6);
+  missions.update(1 / 60, 1.016, ship1, ship2, [], 2);
+  assert.equal(missions.state.ringsP1, 0, 'Flying beside a checkpoint must not award it');
+
+  // Crossing the plane outside the physical opening must not count.
+  const edgeOffset = new THREE.Vector3(1, 0, 0)
+    .addScaledVector(ringNormal, -ringNormal.x)
+    .normalize()
+    .multiplyScalar(radius + 1);
+  ship1.position.copy(ringCenter).addScaledVector(ringNormal, 6).add(edgeOffset);
+  missions.update(1 / 60, 1.024, ship1, ship2, [], 2);
+  ship1.position.copy(ringCenter).addScaledVector(ringNormal, -6).add(edgeOffset);
+  missions.update(1 / 60, 1.032, ship1, ship2, [], 2);
+  assert.equal(missions.state.ringsP1, 0, 'Crossing outside the ring opening must not award it');
+
+  // Crossing the plane through the opening must count, even on a fast pass.
+  missions.reset(2);
+  ship1.position.copy(ringCenter).addScaledVector(ringNormal, 6);
+  missions.update(1 / 60, 1.048, ship1, ship2, [], 2);
+  ship1.position.copy(ringCenter).addScaledVector(ringNormal, -6);
+  missions.update(1 / 60, 1.064, ship1, ship2, [], 2);
+  assert.equal(missions.state.ringsP1, 1, 'Crossing the checkpoint plane through the opening must award the ring');
+  assert.equal(ship1.boostRemaining, 0.9, 'A ring pass should grant only a short, mild boost');
+
+  // First capsule is at (78, 271, -58). Both ships pass within pickup range,
+  // but P2 passes closer and must receive the single capsule.
+  const capsule = new THREE.Vector3(78, 271, -58);
+  ship1.position.set(capsule.x + 4, capsule.y, capsule.z + 10);
+  ship2.position.set(capsule.x, capsule.y, capsule.z + 10);
+  missions.update(1 / 60, 1.05, ship1, ship2, [], 2);
+
+  ship1.position.set(capsule.x + 4, capsule.y, capsule.z - 10);
+  ship2.position.set(capsule.x, capsule.y, capsule.z - 10);
+  missions.update(1 / 60, 1.066, ship1, ship2, [], 2);
+
+  assert.equal(missions.state.capsulesP1, 0, 'Farther ship must not win the capsule');
+  assert.equal(missions.state.capsulesP2, 1, 'Closer ship must collect the capsule');
+  assert.equal(missions.state.scoreP1, 100, 'P1 scored the checkpoint');
+  assert.equal(missions.state.scoreP2, 50, 'P2 scored the capsule');
+  missions.dispose();
+  console.log('[PASS] Checkpoint plane-crossing and closest-ship capsule pickup fairness');
+}
+
+
+ // 9. Straying too far from the active ring returns the pilot behind that ring.
+{
+  const scene = new THREE.Scene();
+  const missions = new MissionManager(scene, 1);
+  missions.setActive(true, 1);
+  const ring = missions.getNextRingPosition(1).clone();
+  const ship1 = createShipPhysics(
+    1,
+    ring.clone().addScaledVector(new THREE.Vector3(0, 1, 0), RING_RETURN_DISTANCE + 20),
+    ring,
+  );
+  const ship2 = createShipPhysics(2, new THREE.Vector3(150, 274, -150), ring);
+  const result = missions.update(1 / 60, 2, ship1, ship2, [], 1);
+
+  assert.ok(
+    Math.abs(ship1.position.distanceTo(ring) - RING_RETURN_OFFSET) < 0.001,
+    'Pilot must be placed at the approach offset behind the active ring',
+  );
+  assert.equal(ship1.boostRemaining, 0, 'Respawning must clear any active boost');
+  assert.equal(ship1.speed, 14, 'Return should reset the ship to safe starting speed');
+  assert.equal(missions.state.nextRingP1, 0, 'Returning must not advance the checkpoint');
+  assert.ok(result.eventP1?.includes('returned to ring'), 'Pilot should receive a return notice');
+  missions.dispose();
+  console.log('[PASS] Straying beyond checkpoint distance returns pilot behind the active ring');
+}
+
+// 10. Every checkpoint opening, respawn point and straight approach fits in orbit.
+{
+  const course = CHECKPOINTS.map(({ position }) => new THREE.Vector3(...position));
+  const names = new Set(CHECKPOINTS.map(({ name }) => name));
+  assert.equal(names.size, course.length);
+  for (const [index, center] of course.entries()) {
+    const previous = course[(index + course.length - 1) % course.length];
+    const next = course[(index + 1) % course.length];
+    const inbound = center.clone().sub(previous).normalize();
+    const outbound = next.clone().sub(center).normalize();
+    const normal = inbound.clone().add(outbound).normalize();
+    const spawn = center.clone().addScaledVector(normal, -RING_RETURN_OFFSET);
+    assert(center.length() + 11.2 < ORBIT_MAX_RADIUS, 'Entire checkpoint opening should fit inside the upper flight boundary');
+    assert(center.length() - 11.2 > ORBIT_MIN_RADIUS);
+    assert(spawn.length() < ORBIT_MAX_RADIUS && spawn.length() > ORBIT_MIN_RADIUS);
+    assert(center.distanceTo(next) < RING_RETURN_DISTANCE - 35, 'A pilot following the course should have room to turn');
+    assert(inbound.angleTo(outbound) < Math.PI / 3);
+    const approach = new THREE.Line3(previous, center);
+    const closest = approach.closestPointToPoint(ISS_POSITION, true, new THREE.Vector3());
+    assert(closest.distanceTo(ISS_POSITION) > 32, 'Keep approaches outside the ISS truss and solar wings');
+  }
+  console.log('[PASS] Course geometry clears the ISS and the inner and outer flight boundaries');
 }
 
 console.log('=== ALL UNIT & INTEGRATION TESTS PASSED ===');

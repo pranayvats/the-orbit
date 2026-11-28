@@ -1,5 +1,29 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  src: url('/fonts/plus-jakarta-sans.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Orbitron';
+  src: url('/fonts/orbitron.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('/fonts/jetbrains-mono.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+}
+
 @layer base {
   html,
   body,
@@ -21,4 +45,25 @@
 .font-mono-hud {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
+}
+
+[data-menu-scope] :is(button, select, input):focus {
+  outline: 2px solid #f8fafc;
+  outline-offset: 3px;
+}
+
+[data-testid="pause-volume-row"]:focus-within {
+  border-color: #38bdf8;
+}
+
+.control-key {
+  display: inline-block;
+  border: 1px solid #475569;
+  border-bottom-width: 2px;
+  border-radius: 0.3rem;
+  background: #1e293b;
+  padding: 0.06rem 0.35rem;
+  color: #f8fafc;
+  font: inherit;
+  font-weight: 700;
 }

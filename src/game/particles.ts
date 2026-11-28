@@ -29,6 +29,7 @@ export class ThrusterParticleSystem {
   private ages: Float32Array;
   private lifetimes: Float32Array;
   private cursor = 0;
+  private budget = PARTICLE_COUNT;
   private emitAcc = 0;
   private geometry: THREE.BufferGeometry;
   private material: THREE.PointsMaterial;
@@ -69,6 +70,14 @@ export class ThrusterParticleSystem {
     scene.add(this.points);
   }
 
+  public setBudget(count: number) {
+    if (this.budget === count) return;
+    this.budget = count;
+    this.cursor = 0;
+    this.geometry.setDrawRange(0, count);
+    this.reset();
+  }
+
   public setVisible(visible: boolean) {
     this.points.visible = visible;
   }
@@ -94,7 +103,7 @@ export class ThrusterParticleSystem {
     life: number,
   ) {
     const idx = this.cursor;
-    this.cursor = (this.cursor + 1) % PARTICLE_COUNT;
+    this.cursor = (this.cursor + 1) % this.budget;
 
     _localEmit.set(localOffsetX, localOffsetY, localOffsetZ).applyQuaternion(shipQuat);
     _worldPos.copy(shipPos).add(_localEmit);
@@ -128,12 +137,12 @@ export class ThrusterParticleSystem {
     active: boolean,
   ) {
     const intensity = Math.max(throttle, brake * 0.85);
-    this.material.size = 1.15 + intensity * 1.15;
-    this.material.opacity = 0.45 + intensity * 0.45;
+    this.material.size = 0.7 + intensity * 0.95;
+    this.material.opacity = 0.24 + intensity * 0.55;
 
     if (active) {
       const rate = throttle > 0.05 ? 24 + throttle * 30 : brake > 0.05 ? 22 + brake * 24 : 9;
-      this.emitAcc += delta * rate;
+      this.emitAcc += delta * rate * (this.budget / PARTICLE_COUNT);
       while (this.emitAcc >= 1) {
         this.emitAcc -= 1;
         if (brake > 0.05) {

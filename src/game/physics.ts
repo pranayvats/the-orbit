@@ -108,12 +108,14 @@ export function updateShipPhysics(
   }
 
   // Smoothly damped angular rates (pitch, yaw, roll)
-  const targetPitchRate = -input.pitch * 1.55;
-  const targetYawRate = -input.yaw * 1.65;
-  // Combine explicit roll buttons (L1/R1 or Q/E) with subtle natural turn banking
-  const targetRollRate = -input.roll * 2.4 - input.yaw * 0.45;
+  // Wider steering authority: stronger pitch/yaw turns and faster response,
+  // while retaining smooth damping so the ship remains easy to control.
+  const targetPitchRate = -input.pitch * 2.35;
+  const targetYawRate = -input.yaw * 2.5;
+  // Combine explicit roll buttons (L1/R1 or Q/E) with stronger natural turn banking.
+  const targetRollRate = -input.roll * 3.2 - input.yaw * 0.7;
 
-  const rotLambda = 9.0;
+  const rotLambda = 11.5;
   ship.pitchRate = THREE.MathUtils.damp(ship.pitchRate, targetPitchRate, rotLambda, dt);
   ship.yawRate = THREE.MathUtils.damp(ship.yawRate, targetYawRate, rotLambda, dt);
   ship.rollRate = THREE.MathUtils.damp(ship.rollRate, targetRollRate, rotLambda, dt);
@@ -125,20 +127,22 @@ export function updateShipPhysics(
   ship.quaternion.multiply(_qYaw).multiply(_qPitch).multiply(_qRoll).normalize();
 
   // Forward acceleration and braking
-  const activeMaxSpeed = ship.boostRemaining > 0 ? ship.maxSpeed * 1.4 : ship.maxSpeed;
+  const activeMaxSpeed = ship.boostRemaining > 0 ? ship.maxSpeed * 1.12 : ship.maxSpeed;
   const cruiseFloor = 12;
 
-  if (input.throttle > 0.02) {
-    ship.speed += input.throttle * 34 * dt;
-  } else if (input.brake > 0.02) {
+  if (input.brake > 0.02) {
     ship.speed -= input.brake * 38 * dt;
+  } else if (input.throttle > 0.02) {
+    ship.speed += input.throttle * 34 * dt;
   } else {
     // Gentle drift back toward comfortable cruise speed when no throttle/brake
     ship.speed = THREE.MathUtils.damp(ship.speed, cruiseFloor, 0.85, dt);
   }
 
   if (ship.boostRemaining > 0) {
-    ship.speed = Math.max(ship.speed, ship.maxSpeed * 1.25);
+    // A checkpoint adds a gentle acceleration instead of instantly forcing top speed.
+    // Braking remains effective during the boost.
+    if (input.brake <= 0.02) ship.speed += 5 * dt;
   }
 
   ship.speed = THREE.MathUtils.clamp(ship.speed, 0, activeMaxSpeed);
