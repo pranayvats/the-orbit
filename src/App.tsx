@@ -176,6 +176,7 @@ export default function App() {
             >
               Reload Game
             </button>
+            <a href="/compatibility.html" className="mt-3 block text-sm text-sky-300 underline">Open browser compatibility mode</a>
           </div>
         </div>
       )}
@@ -306,7 +307,7 @@ export default function App() {
                 className="rounded-md border border-slate-600 bg-slate-950 px-3 py-1.5 capitalize"
               >
                 {GRAPHICS_PRESETS.map((preset) => (
-                  <option key={preset} value={preset}>{preset}</option>
+                  <option key={preset} value={preset}>{preset === 'ultra' ? 'Super Realistic' : preset}</option>
                 ))}
               </select>
             </label>

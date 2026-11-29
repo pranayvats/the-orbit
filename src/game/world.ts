@@ -160,6 +160,7 @@ export function createOrbitalWorld(
   let imageMaps: THREE.Texture[] = [];
   const nightUniform = { value: earthTex.nightMap as THREE.Texture };
   const photographicUniform = { value: 0 };
+  const surfaceDetail = { value: 0 };
   const cloudTex = createCloudTexture(maxAnisotropy);
   disposables.push(
     earthTex.albedoMap,
@@ -183,6 +184,7 @@ export function createOrbitalWorld(
   earthMat.onBeforeCompile = (shader) => {
     shader.uniforms.uNightMap = nightUniform;
     shader.uniforms.uPhotographic = photographicUniform;
+    shader.uniforms.uSurfaceDetail = surfaceDetail;
     shader.uniforms.uSunDir = { value: sunDir };
 
     shader.vertexShader = shader.vertexShader
@@ -203,6 +205,7 @@ export function createOrbitalWorld(
         `#include <common>
          uniform sampler2D uNightMap;
          uniform float uPhotographic;
+         uniform float uSurfaceDetail;
          uniform vec3 uSunDir;
          varying vec3 vEarthWorldNormal;`,
       )
@@ -221,8 +224,17 @@ export function createOrbitalWorld(
          vec3 cityLight = mix(nightSample, nightSample * vec3(1.0, 0.72, 0.38), uPhotographic) * nightMask * 1.3;
          float twilight = exp(-pow((sunDot + 0.055) * 14.0, 2.0));
          totalEmissiveRadiance += diffuseColor.rgb * vec3(0.14, 0.05, 0.019) * twilight;
-         totalEmissiveRadiance += cityLight;`,
-      );
+         totalEmissiveRadiance += cityLight;
+`,
+      )
+      .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
+         if (uSurfaceDetail > 0.5) {
+           vec3 eye = normalize(vViewPosition);
+           vec3 sunView = normalize(mat3(viewMatrix) * uSunDir);
+           float glint = pow(max(0.0, dot(normalize(eye + sunView), normal)), 160.0);
+           totalEmissiveRadiance += vec3(0.32, 0.42, 0.5) * glint * ocean
+             * smoothstep(0.0, 0.28, dot(normalize(vEarthWorldNormal), uSunDir)) * uPhotographic;
+         }`);
   };
 
   disposables.push(earthGeo, earthMat);
@@ -308,7 +320,8 @@ export function createOrbitalWorld(
     setGraphics(tier) {
       const quality = GRAPHICS_QUALITY[tier];
       sunHalo.visible = quality.glare;
-      atmosMat.uniforms.scatterDetail.value = tier === 'low' ? 0 : 1;
+      surfaceDetail.value = tier === 'ultra' ? 1 : 0;
+      atmosMat.uniforms.scatterDetail.value = tier === 'ultra' ? 1.32 : tier === 'low' ? 0 : 1;
       starGeo.setDrawRange(0, tier === 'low' ? Math.min(starCount, 900) : starCount);
       issGroup.traverse((object) => {
         if (object.userData.detail) object.visible = tier !== 'low';

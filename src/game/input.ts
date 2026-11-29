@@ -8,7 +8,7 @@ const STICK_DEADZONE = 0.11;
 const LOOK_DEADZONE = 0.16;
 
 function applyDeadzone(value: number, deadzone: number): number {
-  if (Math.abs(value) < deadzone) return 0;
+  if (!Number.isFinite(value) || Math.abs(value) < deadzone) return 0;
   const sign = Math.sign(value);
   const scaled = Math.min(1, (Math.abs(value) - deadzone) / (1 - deadzone));
   return sign * (0.65 * scaled + 0.35 * scaled * scaled);
@@ -141,15 +141,21 @@ export class InputManager {
     gamepadsOverride?: ReadonlyArray<GamepadLike | null | undefined>,
     nowMs: number = typeof performance !== 'undefined' ? performance.now() : Date.now(),
   ): InputSampleResult {
-    const rawPads: ReadonlyArray<GamepadLike | null | undefined> =
-      gamepadsOverride ??
-      (typeof navigator !== 'undefined' && navigator.getGamepads
-        ? Array.from(navigator.getGamepads())
-        : []);
+    let rawPads: ReadonlyArray<GamepadLike | null | undefined> = gamepadsOverride ?? [];
+    if (!gamepadsOverride && typeof navigator !== 'undefined') {
+      try {
+        rawPads = Array.from(navigator.getGamepads?.() ?? []);
+      } catch {
+        // Some embedded browsers block gamepad reads while the page is unfocused.
+      }
+    }
 
-    // Strict slot isolation: index 0 -> Player 1 ONLY, index 1 -> Player 2 ONLY
-    const pad0 = rawPads[0] && rawPads[0].connected ? rawPads[0] : null;
-    const pad1 = rawPads[1] && rawPads[1].connected ? rawPads[1] : null;
+    // Keep the standard slots stable. A reconnected pad can take an empty slot
+    // when the browser assigns it an index above 1.
+    const available = rawPads.filter((pad): pad is GamepadLike => Boolean(pad?.connected));
+    const extra = available.filter((pad) => pad.index > 1);
+    const pad0 = available.find((pad) => pad.index === 0) ?? extra.shift() ?? null;
+    const pad1 = available.find((pad) => pad.index === 1) ?? extra.shift() ?? null;
 
     const p1Controller = this.describeController(pad0, 0, 'W/A/D/F · S Brake');
     const p2Controller = this.describeController(pad1, 1, 'Arrows + R-Shift');
@@ -301,6 +307,12 @@ export class InputManager {
     };
   }
 
+  private triggerValue(button?: GamepadLike['buttons'][number]) {
+    const value = button?.value ?? 0;
+    if (Number.isFinite(value) && value > 0) return clamp01(value);
+    return button?.pressed ? 1 : 0;
+  }
+
   private readGamepad(
     pad: GamepadLike | null,
     prevTriangle: boolean,
@@ -339,8 +351,8 @@ export class InputManager {
     const r1 = btns[5]?.pressed ? 1 : 0;
     const roll = r1 - l1;
 
-    const l2Val = btns[6]?.value ?? (btns[6]?.pressed ? 1 : 0);
-    const r2Val = btns[7]?.value ?? (btns[7]?.pressed ? 1 : 0);
+    const l2Val = this.triggerValue(btns[6]);
+    const r2Val = this.triggerValue(btns[7]);
 
     const triangleHeld = Boolean(btns[3]?.pressed);
     const triangleEdge = triangleHeld && !prevTriangle;

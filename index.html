@@ -13,6 +13,19 @@
   </head>
   <body class="bg-slate-950 text-white overflow-hidden select-none">
     <div id="root"></div>
+    <p id="legacy-link" style="margin:24px;font:18px sans-serif"><a href="/compatibility.html">Launch browser compatibility mode</a></p>
+    <script>
+      try {
+        var orbitProbe = document.createElement('canvas').getContext('webgl2');
+        if (!orbitProbe) location.replace('/compatibility.html');
+        else {
+          var orbitLoseContext = orbitProbe.getExtension('WEBGL_lose_context');
+          if (orbitLoseContext) orbitLoseContext.loseContext();
+        }
+      } catch (error) {
+        location.replace('/compatibility.html');
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
