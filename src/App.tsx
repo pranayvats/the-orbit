@@ -183,10 +183,10 @@ export default function App() {
 
       {/* Main Menu with Player-Count Selection */}
       {hud?.mode === 'menu' && !setup && !contextLost && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center overflow-y-auto bg-slate-950/35 p-4 sm:p-6 lg:items-end">
-          <div data-menu-scope="main" className="my-auto w-full max-w-2xl rounded-2xl border border-slate-600/70 bg-slate-950/90 p-6 shadow-2xl sm:p-8">
-            <div className="text-center">
-              <p className="text-xs font-semibold tracking-widest text-sky-400 sm:text-sm">
+        <div className="absolute inset-0 z-20 flex flex-col items-center overflow-y-auto bg-gradient-to-l from-slate-950/75 via-slate-950/30 to-slate-950/10 p-3 sm:p-6 lg:items-end">
+          <div data-menu-scope="main" className="my-auto w-full max-w-2xl rounded-2xl border border-sky-300/25 bg-slate-950/95 p-4 shadow-2xl sm:p-7">
+            <div className="border-b border-slate-800 pb-4">
+              <p className="text-xs font-semibold tracking-widest text-sky-300 sm:text-sm">
                 Mad about Technology
               </p>
               <h1 className="font-display mt-2 text-3xl font-extrabold tracking-tight text-white sm:text-5xl">
@@ -195,7 +195,7 @@ export default function App() {
               <p className="mt-2 text-sm font-semibold text-sky-200">
                 Made by Pranay Vats · 8th Grade (C)
               </p>
-              <p className="mx-auto mt-2.5 max-w-xl text-sm text-slate-300 sm:text-base">
+              <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-slate-300">
                 Pilot Crew Dragon (DRAGON-1) and NASA Orion (ORION-2) in orbit around Earth and the International Space Station.
               </p>
             </div>
@@ -278,28 +278,34 @@ export default function App() {
             )}
 
             {/* Big Friendly Mode Buttons */}
-            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <button
                 data-testid="start-mission-btn"
                 onClick={() => setSetup('mission')}
-                className="flex items-center justify-center gap-3 rounded-2xl bg-emerald-400 px-6 py-4 font-display text-lg font-bold text-slate-950 shadow-lg transition hover:bg-emerald-300 active:scale-[0.98]"
+                className="flex min-h-17 items-center gap-3 rounded-xl bg-sky-300 px-4 py-3 text-left text-slate-950 shadow-lg transition hover:bg-sky-200 active:scale-[0.98]"
               >
-                <Trophy className="h-6 w-6" />
-                {MATCH_DURATION_SECONDS}-Second Rescue Match
+                <Trophy className="h-6 w-6 shrink-0" />
+                <span>
+                  <span className="block font-display text-sm font-bold">Rescue Match</span>
+                  <span className="block text-xs font-semibold">{MATCH_DURATION_SECONDS} seconds · Score points</span>
+                </span>
               </button>
 
               <button
                 data-testid="start-flight-test-btn"
                 onClick={() => setSetup('flight-test')}
-                className="flex items-center justify-center gap-3 rounded-2xl bg-sky-500 px-6 py-4 font-display text-lg font-bold text-slate-950 shadow-lg transition hover:bg-sky-400 active:scale-[0.98]"
+                className="flex min-h-17 items-center gap-3 rounded-xl border border-slate-600 bg-slate-900 px-4 py-3 text-left text-slate-100 transition hover:border-sky-400 hover:bg-slate-800 active:scale-[0.98]"
               >
-                <Rocket className="h-6 w-6" />
-                {selectedPlayers === 1 ? 'Solo Flight Test' : 'Two-Player Flight Test'}
+                <Rocket className="h-6 w-6 shrink-0 text-sky-300" />
+                <span>
+                  <span className="block font-display text-sm font-bold">Flight Test</span>
+                  <span className="block text-xs text-slate-300">Practise steering and braking</span>
+                </span>
               </button>
             </div>
 
             <p className="mt-4 text-xs text-slate-400">D-pad / Left stick · Cross select · Left / Right change graphics</p>
-            <label className="mt-2 flex items-center justify-between gap-3 text-sm text-slate-200">
+            <label className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/75 px-3 py-2 text-sm text-slate-200">
               <span>Graphics quality</span>
               <select
                 value={graphicsPreset}
@@ -466,13 +472,15 @@ export default function App() {
           {/* Bottom Control Guide Dock */}
           <div className="pointer-events-auto flex flex-col items-center pb-2">
             <button
+              aria-expanded={showControlsBar}
+              aria-controls="flight-controls-dock"
               onClick={() => setShowControlsBar((v) => !v)}
               className="mb-1 rounded-t-lg border border-b-0 border-slate-700 bg-slate-900/90 px-3 py-1 text-xs font-medium text-slate-300 hover:text-white"
             >
               {showControlsBar ? 'Hide Controls' : 'Show Controls'}
             </button>
             {showControlsBar && (
-              <div className="grid w-[96%] max-w-5xl gap-1.5 rounded-xl border border-slate-700 bg-slate-950/95 p-2 text-sm shadow-lg">
+              <div id="flight-controls-dock" className={`grid w-[96%] max-w-5xl gap-2 rounded-xl border border-slate-700 bg-slate-950/95 p-2 text-xs shadow-lg sm:text-sm ${isSinglePlayer ? '' : 'sm:grid-cols-2'}`}>
                 <QuickControls player={hud.p1} />
                 {!isSinglePlayer && <QuickControls player={hud.p2} />}
               </div>
@@ -816,7 +824,7 @@ function QuickControls({ player }: { player: PlayerState }) {
     ['Camera', player.id === 1 ? 'R' : 'M'], ['Pause', 'Esc'],
   ];
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-slate-900/80 px-2 py-1.5">
       <span className={`font-bold ${player.id === 1 ? 'text-sky-300' : 'text-amber-300'}`}>{player.name}</span>
       {bindings.map(([action, keys]) => (
         <span key={action} className="inline-flex items-center gap-1.5 text-slate-200">
@@ -959,27 +967,23 @@ function PlayerHudPanel({
         </div>
       </div>
 
-      {/* Waypoint & Breakdown Strip */}
-      <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/85 px-3 py-1 text-xs text-slate-300">
-        <span className={`flex items-center gap-1 font-bold ${accentText}`}>
+      <div className={`mt-1.5 max-w-full rounded-lg border ${borderCol} bg-slate-950/95 px-3 py-2 text-xs shadow-md`}>
+        <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 font-bold ${accentText}`}>
           <Navigation
-            className="h-3.5 w-3.5"
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0"
             style={{ transform: `rotate(${arrowAngle}deg)` }}
           />
-          {isMission ? player.nextRingName : 'ISS'}: {player.nextRingDistance}m · {guidance}
-        </span>
+          <span>{isMission ? player.nextRingName : 'ISS'}</span>
+          <span className="font-mono-hud text-white">{player.nextRingDistance} m</span>
+          <span className="text-slate-300">{guidance}</span>
+        </div>
         {isMission && (
-          <>
-            <span className="text-slate-600" aria-hidden="true">·</span>
-            <span className="flex items-center gap-1">
-              <Flag className="h-3 w-3 text-sky-400" />
-              Rings {player.ringsPassed}
-            </span>
-            <span className="text-slate-600" aria-hidden="true">·</span>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 pl-6 text-slate-300">
+            <span className="flex items-center gap-1"><Flag className="h-3 w-3" aria-hidden="true" /> Rings {player.ringsPassed}</span>
             <span>Capsules {player.capsulesCollected}</span>
-            <span className="text-slate-600" aria-hidden="true">·</span>
             <span>Rescues {player.satellitesRescued}</span>
-          </>
+          </div>
         )}
       </div>
 
