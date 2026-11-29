@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { CHECKPOINTS } from '../src/game/checkpoints';
+import { FESTIVAL_CHECKPOINTS } from '../src/game/festivalCourse';
 import { ISS_POSITION, ORBIT_MAX_RADIUS, ORBIT_MIN_RADIUS } from '../src/game/world';
 import { InputManager, type GamepadLike } from '../src/game/input';
 import { MissionManager, RING_RETURN_DISTANCE, RING_RETURN_OFFSET } from '../src/game/missions';
@@ -306,6 +306,7 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
     strokeText: () => {},
     strokeRect: () => {},
     beginPath: () => {},
+    closePath: () => {},
     moveTo: () => {},
     lineTo: () => {},
     stroke: () => {},
@@ -428,8 +429,8 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
 
 // 10. Every checkpoint opening, respawn point and straight approach fits in orbit.
 {
-  const course = CHECKPOINTS.map(({ position }) => new THREE.Vector3(...position));
-  const names = new Set(CHECKPOINTS.map(({ name }) => name));
+  const course = FESTIVAL_CHECKPOINTS.map(({ position }) => new THREE.Vector3(...position));
+  const names = new Set(FESTIVAL_CHECKPOINTS.map(({ name }) => name));
   assert.equal(names.size, course.length);
   for (const [index, center] of course.entries()) {
     const previous = course[(index + course.length - 1) % course.length];

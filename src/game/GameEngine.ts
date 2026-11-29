@@ -1,3 +1,4 @@
+import { newMatchId } from './leaderboard';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GRAPHICS_QUALITY, type GraphicsPreset, type GraphicsTier } from './graphics';
@@ -82,6 +83,8 @@ export class GameEngine {
   private paused = false;
   private elapsed = 0;
   private timeRemaining = MATCH_DURATION_SECONDS;
+  private launchRemaining = 0;
+  private matchId = '';
   private winner: 1 | 2 | 'tie' | null = null;
   private eventP1: string | null = null;
   private eventP2: string | null = null;
@@ -229,6 +232,8 @@ export class GameEngine {
     this.elapsed = 0;
     this.lastTime = performance.now();
     this.timeRemaining = MATCH_DURATION_SECONDS;
+    this.launchRemaining = playMode === 'mission' ? 2.8 : 0;
+    this.matchId = playMode === 'mission' ? newMatchId() : '';
     this.winner = null;
 
     this.ship2Model.root.visible = playerCount === 2;
@@ -238,10 +243,10 @@ export class GameEngine {
 
     if (playMode === 'mission') {
       this.missions.setActive(true, playerCount);
-      this.eventP1 = 'Rescue Match Started!';
-      this.eventP2 = playerCount === 2 ? 'Rescue Match Started!' : null;
-      this.eventTimerP1 = 2.5;
-      this.eventTimerP2 = playerCount === 2 ? 2.5 : 0;
+      this.eventP1 = 'Follow your highlighted ring';
+      this.eventP2 = playerCount === 2 ? 'Follow your highlighted ring' : null;
+      this.eventTimerP1 = 5.3;
+      this.eventTimerP2 = playerCount === 2 ? 5.3 : 0;
       const target1 = this.missions.getNextRingPosition(1);
       const target2 = this.missions.getNextRingPosition(2);
       resetShipPhysics(
@@ -442,21 +447,7 @@ export class GameEngine {
       this.onMenuNav?.(sampled.menuNav, sampled.p1Controller.connected, sampled.p2Controller.connected);
     }
 
-    if (this.mode === 'menu' || this.mode === 'results') {
-      this.elapsed += delta;
-      this.world.update(delta, this.elapsed);
-      const angle = this.elapsed * 0.08;
-      this.camP1.position.set(
-        Math.sin(angle) * 44,
-        285,
-        -70 + Math.cos(angle) * 44,
-      );
-      this.camP1.lookAt(ISS_POSITION);
-      soundManager.updateEngineAndMusic(0, false);
-    } else if (!this.paused) {
-      this.elapsed += delta;
-      this.world.update(delta, this.elapsed);
-
+    if (!menuMode) {
       if (sampled.p1.switchCameraPressed) {
         this.ship1.cameraMode =
           this.ship1.cameraMode === 'third-person' ? 'cockpit' : 'third-person';
@@ -471,6 +462,28 @@ export class GameEngine {
         soundManager.playCameraSwitch();
         this.setEvent(2, `Camera: ${this.ship2.cameraMode === 'cockpit' ? 'Cockpit' : '3rd Person'}`);
       }
+    }
+
+    if (this.mode === 'menu' || this.mode === 'results') {
+      this.elapsed += delta;
+      this.world.update(delta, this.elapsed);
+      const angle = this.elapsed * 0.08;
+      this.camP1.position.set(
+        Math.sin(angle) * 44,
+        285,
+        -70 + Math.cos(angle) * 44,
+      );
+      this.camP1.lookAt(ISS_POSITION);
+      soundManager.updateEngineAndMusic(0, false);
+    } else if (!this.paused && this.launchRemaining > 0) {
+      this.launchRemaining = Math.max(0, this.launchRemaining - rawDelta);
+      this.world.update(delta, this.elapsed);
+      updatePlayerCamera(this.ship1, this.camP1, this.ship1Model.cockpitAnchor, delta);
+      if (this.playerCount === 2) updatePlayerCamera(this.ship2, this.camP2, this.ship2Model.cockpitAnchor, delta);
+      soundManager.updateEngineAndMusic(0, false);
+    } else if (!this.paused) {
+      this.elapsed += delta;
+      this.world.update(delta, this.elapsed);
 
       updateShipPhysics(this.ship1, sampled.p1, delta);
       if (this.playerCount === 2) {
@@ -515,6 +528,8 @@ export class GameEngine {
         this.playerCount === 2 ? sampled.p2.brake * 0.7 : 0,
       );
       soundManager.updateEngineAndMusic(maxThrust, true);
+    } else {
+      soundManager.updateEngineAndMusic(0, false);
     }
 
     if (this.eventTimerP1 > 0) {
@@ -820,6 +835,8 @@ export class GameEngine {
       mode: this.mode,
       playerCount: this.playerCount,
       timeRemaining: this.timeRemaining,
+      launchRemaining: this.launchRemaining,
+      matchId: this.matchId,
       elapsed: this.elapsed,
       p1,
       p2,

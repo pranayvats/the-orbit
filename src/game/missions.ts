@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { CHECKPOINTS, projectConstellation } from './checkpoints';
+import { projectConstellation } from './checkpoints';
+import { FESTIVAL_CHECKPOINTS, TARGET_NAMES } from './festivalCourse';
 import { createSolarPanelTexture } from './textures';
 import { soundManager } from './sound';
 import { resetShipPhysics, type ShipPhysics } from './physics';
@@ -19,6 +20,8 @@ export interface RaceRing {
 }
 
 export interface DataCapsule {
+  name: string;
+  body: THREE.Group;
   group: THREE.Group;
   position: THREE.Vector3;
   active: boolean;
@@ -176,7 +179,7 @@ export class MissionManager {
   }
 
   private buildRings() {
-    const waypoints = CHECKPOINTS.map(({ position }) => new THREE.Vector3(...position));
+    const waypoints = FESTIVAL_CHECKPOINTS.map(({ position }) => new THREE.Vector3(...position));
     const ringGeo = new THREE.TorusGeometry(11.5, 0.24, 10, 32);
     const ringMat = new THREE.MeshStandardMaterial({
       color: 0xcbd5e1,
@@ -260,14 +263,14 @@ export class MissionManager {
       p1Glow.visible = false;
       p2Glow.visible = false;
 
-      const sign = this.buildCheckpointSign(CHECKPOINTS[i]);
+      const sign = this.buildCheckpointSign(FESTIVAL_CHECKPOINTS[i]);
       sign.position.set(0, 21, 0);
       group.add(mainRing, innerGlow, p1Glow, p2Glow, p1Marker, p2Marker, sign);
       this.root.add(group);
 
       this.rings.push({
         group,
-        name: CHECKPOINTS[i].name,
+        name: FESTIVAL_CHECKPOINTS[i].name,
         sign,
         position: pos.clone(),
         normal,
@@ -280,7 +283,7 @@ export class MissionManager {
     }
   }
 
-  private buildCheckpointSign(checkpoint: typeof CHECKPOINTS[number]) {
+  private buildCheckpointSign(checkpoint: Pick<typeof FESTIVAL_CHECKPOINTS[number], 'name' | 'lines'> | { name: string; lines: [] }) {
     const material = new THREE.SpriteMaterial({ transparent: true, depthWrite: false, toneMapped: false });
     this.disposables.push(material);
     const sign = new THREE.Sprite(material);
@@ -293,7 +296,7 @@ export class MissionManager {
     const ctx = canvas.getContext('2d');
     if (!ctx) return sign;
 
-    const lines = projectConstellation(checkpoint.lines);
+    const lines = checkpoint.lines.length ? projectConstellation(checkpoint.lines) : [];
     const points = lines.flat();
     const xs = points.map(([x]) => x);
     const ys = points.map(([, y]) => y);
@@ -321,12 +324,25 @@ export class MissionManager {
       ctx.arc(...toCanvas(star), 3, 0, Math.PI * 2);
       ctx.fill();
     }
+    if (!points.length) {
+      ctx.beginPath();
+      ctx.moveTo(192, 35);
+      ctx.lineTo(197, 53);
+      ctx.lineTo(217, 58);
+      ctx.lineTo(197, 63);
+      ctx.lineTo(192, 81);
+      ctx.lineTo(187, 63);
+      ctx.lineTo(167, 58);
+      ctx.lineTo(187, 53);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.font = 'bold 34px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#07101d';
     ctx.lineWidth = 7;
-    ctx.strokeText(checkpoint.name.toUpperCase(), 192, 158);
-    ctx.fillText(checkpoint.name.toUpperCase(), 192, 158);
+    ctx.strokeText(checkpoint.name.toUpperCase(), 192, 158, 350);
+    ctx.fillText(checkpoint.name.toUpperCase(), 192, 158, 350);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     material.map = texture;
@@ -335,7 +351,7 @@ export class MissionManager {
   }
 
   private buildCapsules() {
-    // Realistic scientific CubeSat / orbital telemetry return canister
+    // Shared geometry keeps the large, optional targets inexpensive in split screen.
     const coreGeo = new THREE.CylinderGeometry(0.9, 0.9, 2.2, 12);
     const collarGeo = new THREE.TorusGeometry(1.5, 0.1, 8, 20);
     const coreMat = new THREE.MeshStandardMaterial({
@@ -350,22 +366,28 @@ export class MissionManager {
     });
     const beaconGeo = new THREE.SphereGeometry(0.32, 8, 8);
     const beaconMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
-    this.disposables.push(coreGeo, collarGeo, coreMat, collarMat, beaconGeo, beaconMat);
+    const starGeo = new THREE.OctahedronGeometry(1.4);
+    const starMat = new THREE.MeshBasicMaterial({ color: 0xa6f9ff });
+    const haloGeo = new THREE.TorusGeometry(4.2, 0.11, 6, 24);
+    const starHalo = new THREE.MeshBasicMaterial({ color: 0x64ddf6 });
+    const shipHalo = new THREE.MeshBasicMaterial({ color: 0xffcb72 });
+    this.disposables.push(coreGeo, collarGeo, coreMat, collarMat, beaconGeo, beaconMat,
+      starGeo, starMat, haloGeo, starHalo, shipHalo);
 
     // Spread pickups around the full orbital play area instead of one narrow arc.
     // Vary radius and altitude slightly so capsules are visible from different approaches.
-    const capsuleCount = 14;
+    const capsuleCount = TARGET_NAMES.length;
     const positions = Array.from({ length: capsuleCount }, (_, i) => {
       const angle = (i / capsuleCount) * Math.PI * 2;
-      const radius = 78 + (i % 3) * 11;
+      const radius = 73 + (i % 3) * 11;
       return new THREE.Vector3(
         Math.cos(angle) * radius,
         274 + Math.sin(angle * 2) * 11 + ((i % 2) ? 3 : -3),
         -58 + Math.sin(angle) * radius,
-      );
+      ).clampLength(0, 335);
     });
 
-    for (const pos of positions) {
+    for (const [index, pos] of positions.entries()) {
       const group = new THREE.Group();
       group.position.copy(pos);
 
@@ -374,11 +396,29 @@ export class MissionManager {
       collar.rotation.x = Math.PI / 3;
       const led = new THREE.Mesh(beaconGeo, beaconMat);
       led.position.set(0, 1.35, 0);
-      group.add(core, collar, led);
+      const body = new THREE.Group();
+      const isStar = index % 2 === 0;
+      if (isStar) {
+        const star = new THREE.Mesh(starGeo, starMat);
+        star.scale.y = 1.55;
+        body.add(star);
+      } else {
+        body.add(core, collar, led);
+      }
+      body.scale.setScalar(1.65);
+      const halo = new THREE.Mesh(haloGeo, isStar ? starHalo : shipHalo);
+      halo.rotation.y = -Math.atan2(pos.z + 58, pos.x);
+      group.add(halo);
+      const name = TARGET_NAMES[index];
+      const label = this.buildCheckpointSign({ name, lines: [] });
+      label.position.y = 6;
+      label.scale.set(18, 9, 1);
+      label.material.opacity = 0.82;
+      group.add(body, label);
       this.root.add(group);
 
       this.capsules.push({
-        group,
+        name, body, group,
         position: pos.clone(),
         active: true,
         respawnTimer: 0,
@@ -592,10 +632,10 @@ export class MissionManager {
         continue;
       }
 
-      cap.group.rotation.y += delta * 1.8;
+      cap.body.rotation.y += delta * 1.8;
       cap.group.position.y = cap.position.y + Math.sin(elapsed * 2.2 + i) * 0.65;
 
-      const pickupRadiusSq = 6.2 * 6.2;
+      const pickupRadiusSq = 7.5 * 7.5;
       const p1DistanceSq = distanceToMovementSegmentSquared(
         cap.group.position,
         this.previousP1,
@@ -629,11 +669,11 @@ export class MissionManager {
         if (p1Collects) {
           this.state.capsulesP1 += 1;
           this.state.scoreP1 += 50;
-          eventP1 = 'Data Capsule! +50';
+          eventP1 = `${cap.name} target! +50`;
         } else {
           this.state.capsulesP2 += 1;
           this.state.scoreP2 += 50;
-          eventP2 = 'Data Capsule! +50';
+          eventP2 = `${cap.name} target! +50`;
         }
         soundManager.playCapsulePickup();
       }

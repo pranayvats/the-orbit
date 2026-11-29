@@ -61,6 +61,12 @@ export function navigateMenu(
 }
 
 function cycleSelect(select: HTMLSelectElement, direction: number) {
-  select.selectedIndex = (select.selectedIndex + direction + select.options.length) % select.options.length;
+  const count = select.options.length;
+  let index = select.selectedIndex;
+  for (let step = 0; step < count; step++) {
+    index = (index + direction + count) % count;
+    if (!select.options[index].disabled) break;
+  }
+  select.selectedIndex = index;
   select.dispatchEvent(new Event('change', { bubbles: true }));
 }

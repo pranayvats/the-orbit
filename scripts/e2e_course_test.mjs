@@ -11,8 +11,11 @@ const browser = await chromium.launch({
   executablePath: process.env.ORBIT_CHROMIUM,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
-const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
 const errors = [];
+await page.route('https://qmszdgytrkdysjoneshs.supabase.co/**', async (route) => {
+  await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+});
 page.on('pageerror', (error) => errors.push(error.message));
 page.on('console', (message) => {
   if (message.type() === 'error') errors.push(message.text());
@@ -88,13 +91,13 @@ async function select(testId, slot = 0) {
 
 async function fly(laps, split) {
   await page.evaluate(({ laps, split }) => {
-    window.orbitFlyLimit = [laps * 8, split ? laps * 8 : 0];
+    window.orbitFlyLimit = [laps * 12, split ? laps * 12 : 0];
     window.orbitProgress = [[], []];
     window.orbitReturns = [0, 0];
   }, { laps, split });
   await page.waitForFunction(({ laps, split }) => {
     const [first, second] = window.orbitProgress;
-    return first.length >= laps * 8 && (!split || second.length >= laps * 8);
+    return first.length >= laps * 12 && (!split || second.length >= laps * 12);
   }, { laps, split }, { timeout: 145_000, polling: 250 });
 
   const { time, progress, returns, fps } = await page.evaluate(() => ({
@@ -104,7 +107,7 @@ async function fly(laps, split) {
     fps: window.orbitEngine.currentFps,
   }));
   for (const slot of split ? [0, 1] : [0]) {
-    const sequence = ['Orion', 'Ursa Major', 'Cassiopeia', 'Andromeda', 'Pegasus', 'Cygnus', 'Scorpius', 'Leo'];
+    const sequence = ['Orion', 'Ursa Major', 'Polaris', 'Cassiopeia', 'Andromeda', 'Sirius', 'Pegasus', 'Cygnus', 'Vega', 'Scorpius', 'Leo', 'Altair'];
     assert.deepEqual(progress[slot].map(({ ring }) => ring), Array.from({ length: laps }, () => sequence).flat());
     assert.equal(returns[slot], 0, 'Normal steering should complete the course without a forced return');
   }
@@ -158,7 +161,7 @@ try {
         const cleared = engine.missions.state[slot ? 'ringsP2' : 'ringsP1'];
         const next = engine.missions.getNextRing(slot + 1);
         if (cleared > 0 && cleared > window.orbitProgress[slot].length) {
-          console.log(`[LAP] P${slot + 1} cleared ${previous[slot].ring} (${cleared})`);
+          console.log(`[LAP] P${slot + 1} cleared ${previous[slot].ring} (${cleared}) at ${(90 - engine.timeRemaining).toFixed(1)}s / ${engine.currentFps} FPS`);
           window.orbitProgress[slot].push({ ring: previous[slot].ring });
         }
         const event = engine[slot ? 'eventP2' : 'eventP1'];
@@ -201,15 +204,25 @@ try {
   assert.match(await page.getByTestId('hud-p1').textContent(), /A\s*DRAGON-1/);
   assert.match(await page.getByTestId('hud-p1').textContent(), /Orion/);
 
-  // Fly two complete circuits and switch into cockpit view between laps.
-  const soloFlight = fly(2, false);
-  await page.waitForFunction(() => window.orbitEngine.missions.state.ringsP1 >= 8, null, { timeout: 100_000 });
+  // Switch into cockpit view partway through a complete circuit.
+  const soloFlight = fly(1, false);
+  await page.waitForFunction(() => window.orbitEngine.missions.state.ringsP1 >= 5, null, { timeout: 100_000 });
   await press(0, 'triangle');
   assert.equal(await page.getByTestId('p1-camera-mode').textContent(), 'Cockpit');
   await soloFlight;
   await press(0, 'options');
   await page.getByTestId('pause-menu').waitFor();
   assert.match(await page.getByTestId('pause-menu').textContent(), /A\s*PAUSED/);
+  await select('pause-audio-btn');
+  await page.getByTestId('audio-settings').waitFor();
+  await press(0, 'right');
+  assert.equal(await page.getByLabel('Soundtrack').inputValue(), 'pulse');
+  const mix = page.getByRole('button', { name: 'Music + ring chimes' });
+  await focusByPad(mix);
+  await press(0, 'cross');
+  assert.equal(await page.getByLabel('Flight effects').inputValue(), '0');
+  assert.equal(await page.getByLabel('Ring chimes').inputValue(), '85');
+  await press(0, 'circle');
   await select('pause-controls-btn');
   await press(0, 'circle');
   await focusByPad(page.getByTestId('volume-slider'));
@@ -238,6 +251,13 @@ try {
   await page.evaluate(() => { window.orbitClockOffset = 91_000; });
   await page.getByTestId('winner-announcement').waitFor();
   const results = await page.getByTestId('winner-announcement').textContent();
+  const posting = page.waitForRequest((request) => request.method() === 'POST' && request.url().includes('orbit_festival_scores'));
+  await focusByPad(page.getByRole('button', { name: /Post P1 score/ }));
+  await press(0, 'cross');
+  const posted = (await posting).postDataJSON();
+  assert.match(posted.nickname, /^[A-Za-z]+-[0-9A-F]{4}$/);
+  assert.equal(posted.mode, 'split');
+  assert(posted.score > 0);
   assert.match(results, /A · DRAGON-1/);
   assert.match(results, /B · ORION-2/);
   const winner = await page.evaluate(() => window.orbitEngine.winner);

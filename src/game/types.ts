@@ -63,7 +63,9 @@ export interface PlayerState {
 export interface HudSnapshot {
   mode: GameMode;
   playerCount: PlayerCount;
-  timeRemaining: number; // seconds for 3-min match
+  timeRemaining: number;
+  launchRemaining: number;
+  matchId: string;
   elapsed: number; // seconds elapsed
   p1: PlayerState;
   p2: PlayerState;

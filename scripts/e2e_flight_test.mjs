@@ -15,6 +15,7 @@ async function run() {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     const errors = [];
     page.on('pageerror', (err) => errors.push(err.message));
+    await page.route('https://qmszdgytrkdysjoneshs.supabase.co/**', (route) => route.fulfill({ json: [] }));
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(msg.text());
     });
@@ -262,6 +263,7 @@ async function run() {
 
     console.log('[PASS] Options pause/resume on P1 & P2, timer freeze, Controls subview, Volume 0-100%, and Restart Match');
 
+    await page.getByTestId('launch-countdown').waitFor({ state: 'hidden' });
     await page.evaluate(() => { window.orbitClockOffset = 88_000; });
     await page.waitForFunction(() => ['00:01', '00:02'].includes(document.querySelector('[data-testid="flight-timer"]')?.textContent));
     await page.evaluate(() => { window.orbitClockOffset = 91_000; });
