@@ -1,12 +1,22 @@
 // Procedural Web Audio API sound engine with 0%-100% master volume (music, engines, effects)
 
+export type MusicTrack = 'trail' | 'pulse' | 'off' | 'local';
+
 class SoundManager {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
   private engineGain: GainNode | null = null;
   private engineOsc: OscillatorNode | null = null;
-  private musicStarted = false;
+  private effectsBus: GainNode | null = null;
+  private ringBus: GainNode | null = null;
+  private engineBus: GainNode | null = null;
+  private mix = { music: 60, effects: 75, ring: 85 };
+  private track: MusicTrack = 'trail';
+  private localPlayer: HTMLAudioElement | null = null;
+  private localURL: string | null = null;
+  private nextBeat = 0;
+  private beat = 0;
   private volumePercent = 75; // Persists while game stays open (0..100)
 
   private ensureContext(): AudioContext | null {
@@ -32,28 +42,16 @@ class SoundManager {
   }
 
   private setupAmbientAndEngine(ctx: AudioContext, master: GainNode) {
-    if (this.musicStarted) return;
-    this.musicStarted = true;
-
-    // Gentle orbital ambient synth pad (low-CPU two-oscillator chord through lowpass)
-    const musicFilter = ctx.createBiquadFilter();
-    musicFilter.type = 'lowpass';
-    musicFilter.frequency.value = 480;
-
     this.musicGain = ctx.createGain();
-    this.musicGain.gain.value = 0.045;
-    musicFilter.connect(this.musicGain);
+    this.effectsBus = ctx.createGain();
+    this.ringBus = ctx.createGain();
+    this.engineBus = ctx.createGain();
     this.musicGain.connect(master);
-
-    const padFreqs = [130.81, 196.0, 261.63]; // C3, G3, C4 calm open fifth space chord
-    for (const freq of padFreqs) {
-      const osc = ctx.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.value = freq;
-      osc.connect(musicFilter);
-      osc.start();
-    }
-
+    this.effectsBus.connect(master);
+    this.ringBus.connect(master);
+    this.engineBus.connect(this.effectsBus);
+    this.applyMix();
+    this.nextBeat = ctx.currentTime;
     // Smooth spacecraft thruster rumble (scales with acceleration & braking)
     const engineFilter = ctx.createBiquadFilter();
     engineFilter.type = 'lowpass';
@@ -67,13 +65,61 @@ class SoundManager {
     this.engineOsc.frequency.value = 56;
     this.engineOsc.connect(engineFilter);
     engineFilter.connect(this.engineGain);
-    this.engineGain.connect(master);
+    this.engineGain.connect(this.engineBus);
     this.engineOsc.start();
+  }
+
+  public setMix(channel: keyof SoundManager['mix'], value: number) {
+    this.mix[channel] = Math.max(0, Math.min(100, value));
+    this.applyMix();
+  }
+
+  private applyMix() {
+    if (this.ctx) {
+      const now = this.ctx.currentTime;
+      this.musicGain?.gain.setTargetAtTime(this.mix.music / 100, now, 0.04);
+      this.effectsBus?.gain.setTargetAtTime(this.mix.effects / 100, now, 0.04);
+      this.ringBus?.gain.setTargetAtTime(this.mix.ring / 100, now, 0.04);
+    }
+    if (this.localPlayer) this.localPlayer.volume = this.mix.music * this.volumePercent / 10000;
+  }
+
+  public getSettings() {
+    return { ...this.mix, track: this.track };
+  }
+
+  public async chooseTrack(track: MusicTrack, file?: File) {
+    this.ensureContext();
+    this.localPlayer?.pause();
+    if (this.localURL) URL.revokeObjectURL(this.localURL);
+    this.localPlayer = null;
+    this.localURL = null;
+    this.track = track;
+    this.beat = 0;
+    if (track === 'local' && file) {
+      const url = URL.createObjectURL(file);
+      const player = new Audio(url);
+      this.localURL = url;
+      this.localPlayer = player;
+      player.loop = true;
+      this.applyMix();
+      try { await player.play(); } catch {
+        if (this.localPlayer === player) {
+          this.localPlayer = null;
+          URL.revokeObjectURL(url);
+          this.localURL = null;
+          this.track = 'off';
+        }
+        return false;
+      }
+    }
+    return true;
   }
 
   public setVolume(percent: number) {
     const clamped = Math.max(0, Math.min(100, Math.round(percent)));
     this.volumePercent = clamped;
+    this.applyMix();
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(clamped / 100, this.ctx.currentTime, 0.03);
     }
@@ -97,7 +143,17 @@ class SoundManager {
     const targetFreq = 52 + Math.min(1, thrustIntensity) * 44;
     this.engineGain.gain.setTargetAtTime(targetEngine, now, 0.06);
     this.engineOsc.frequency.setTargetAtTime(targetFreq, now, 0.08);
-    this.musicGain.gain.setTargetAtTime(isPlaying ? 0.055 : 0.025, now, 0.25);
+    if (this.ctx.state !== 'running' || now < this.nextBeat) return;
+    this.nextBeat = now + (this.track === 'pulse' ? 0.28 : 0.36);
+    if (this.track === 'off' || this.track === 'local' || this.mix.music === 0) return;
+    const melody = this.track === 'pulse'
+      ? [72, 76, 79, 83, 81, 79, 76, 74, 69, 72, 76, 79, 77, 76, 72, 71]
+      : [72, 76, 79, 76, 74, 77, 81, 77, 69, 72, 76, 72, 71, 74, 79, 74];
+    const note = melody[this.beat % melody.length];
+    const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
+    this.playTone(hz(note), 0.23, 'sine', isPlaying ? 0.065 : 0.04, 0, undefined, 'music');
+    if (this.beat % 4 === 0) this.playTone(hz(note - 24), 0.8, 'triangle', 0.046, 0, undefined, 'music');
+    this.beat++;
   }
 
   private playTone(
@@ -107,6 +163,7 @@ class SoundManager {
     gainPeak = 0.14,
     delay = 0,
     slideToFreq?: number,
+    channel: 'effects' | 'ring' | 'music' = 'effects',
   ) {
     if (this.volumePercent <= 0) return;
     const ctx = this.ensureContext();
@@ -127,7 +184,7 @@ class SoundManager {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect((channel === 'ring' ? this.ringBus : channel === 'music' ? this.musicGain : this.effectsBus) ?? this.masterGain);
 
     osc.start(now);
     osc.stop(now + duration + 0.02);
@@ -143,12 +200,14 @@ class SoundManager {
 
   public playCapsulePickup() {
     this.playTone(587.33, 0.12, 'sine', 0.14, 0);
-    this.playTone(880, 0.18, 'sine', 0.14, 0.07);
+    this.playTone(880, 0.18, 'sine', 0.11, 0.07);
+    this.playTone(1174.66, 0.25, 'triangle', 0.07, 0.13);
   }
 
   public playRingPass() {
-    this.playTone(440, 0.1, 'triangle', 0.12, 0, 660);
-    this.playTone(659.25, 0.16, 'triangle', 0.12, 0.06, 987.77);
+    [659.25, 783.99, 1046.5].forEach((note, index) => {
+      this.playTone(note, 0.21, 'triangle', 0.085, index * 0.062, undefined, 'ring');
+    });
   }
 
   public playSatelliteRescue() {

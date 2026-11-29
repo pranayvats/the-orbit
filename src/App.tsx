@@ -21,6 +21,8 @@ import {
 import { GameEngine, MATCH_DURATION_SECONDS } from './game/GameEngine';
 import { navigateMenu } from './menuNavigation';
 import { PilotSetup } from './PilotSetup';
+import { AudioSettings } from './AudioSettings';
+import { FestivalResults } from './FestivalResults';
 import { GRAPHICS_PRESETS, readGraphicsPreset, saveGraphicsPreset, type GraphicsPreset } from './game/graphics';
 import { soundManager } from './game/sound';
 import type {
@@ -37,7 +39,7 @@ function formatTimer(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-type PauseSubView = 'main' | 'controls' | 'confirm-exit' | 'confirm-restart';
+type PauseSubView = 'main' | 'audio' | 'controls' | 'confirm-exit' | 'confirm-restart';
 
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -343,6 +345,14 @@ export default function App() {
       {/* Active In-Game HUD (1P Full-Screen OR 2P Split-Screen) */}
       {hud && (hud.mode === 'flight-test' || hud.mode === 'mission') && (
         <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between">
+          {hud.launchRemaining > 0 && !hud.paused && (
+            <div data-testid="launch-countdown" className="absolute inset-0 grid place-items-center">
+              <div className="rounded-3xl border border-sky-400/60 bg-slate-950/90 px-10 py-5 text-center">
+                <p className="font-display text-xl font-bold text-sky-100">Get ready</p>
+                <span className="font-mono-hud text-6xl font-bold text-white">{Math.ceil(hud.launchRemaining)}</span>
+              </div>
+            </div>
+          )}
           {/* Split-Screen Center Divider (2P ONLY) */}
           {!isSinglePlayer && (
             <div
@@ -353,14 +363,14 @@ export default function App() {
 
           <div>
             {/* Center Shared Timer & Quick Actions */}
-            <div className="pointer-events-auto mx-auto mt-2 flex w-fit max-w-[95%] flex-wrap items-center justify-center gap-2 rounded-xl border border-slate-700/80 bg-slate-900/90 px-3 py-1.5 shadow-lg">
-              <span className="text-xs font-semibold text-sky-300">
+            <div className="pointer-events-auto mx-auto mt-2 flex w-fit max-w-[95%] flex-wrap items-center justify-center gap-3 rounded-xl border border-sky-300/40 bg-slate-950/95 px-4 py-2 shadow-lg">
+              <span className="text-sm font-bold text-sky-100">
                 {hud.mode === 'mission' ? 'RESCUE MATCH' : 'FLIGHT TEST'}
               </span>
               <span className="text-slate-600" aria-hidden="true">·</span>
               <span
                 data-testid="flight-timer"
-                className={`font-mono-hud text-lg font-bold ${
+                className={`font-mono-hud text-2xl font-bold ${
                   hud.mode === 'mission' && hud.timeRemaining <= 10
                     ? 'text-amber-400'
                     : 'text-white'
@@ -603,6 +613,14 @@ export default function App() {
                     Restart Match
                   </button>
 
+                  <button
+                    data-testid="pause-audio-btn"
+                    onClick={() => setPauseSubView('audio')}
+                    className="flex w-full items-center justify-center gap-3 rounded-2xl border border-slate-700 bg-slate-800 px-6 py-3.5 font-display text-base font-bold hover:bg-slate-700"
+                  >
+                    <Volume2 className="h-5 w-5" /> Music & sound
+                  </button>
+
                   {/* 5. Exit to Main Menu */}
                   <button
                     data-testid="pause-exit-btn"
@@ -618,6 +636,8 @@ export default function App() {
                 </p>
               </div>
             )}
+
+            {pauseSubView === 'audio' && <AudioSettings onBack={() => setPauseSubView('main')} />}
 
             {pauseSubView === 'controls' && (
               <div data-testid="pause-controls-view">
@@ -752,6 +772,8 @@ export default function App() {
                 Main Menu
               </button>
             </div>
+            <FestivalResults key={hud.matchId} match={hud.matchId} mode={isSinglePlayer ? 'solo' : 'split'}
+              pilots={isSinglePlayer ? [hud.p1] : [hud.p1, hud.p2]} />
           </div>
         </div>
       )}
@@ -933,7 +955,7 @@ function PlayerHudPanel({
           <span className="text-xs text-slate-400">Score</span>
           <span
             data-testid={`p${player.id}-score`}
-            className="font-mono-hud text-sm font-bold text-emerald-400"
+            className="font-mono-hud text-base font-bold text-emerald-300"
           >
             {player.score}
           </span>
@@ -981,7 +1003,7 @@ function PlayerHudPanel({
         {isMission && (
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 pl-6 text-slate-300">
             <span className="flex items-center gap-1"><Flag className="h-3 w-3" aria-hidden="true" /> Rings {player.ringsPassed}</span>
-            <span>Capsules {player.capsulesCollected}</span>
+            <span>Targets {player.capsulesCollected}</span>
             <span>Rescues {player.satellitesRescued}</span>
           </div>
         )}
@@ -1043,7 +1065,7 @@ function ResultCard({
       </div>
       <div className="mt-3 grid grid-cols-2 gap-y-1 text-xs text-slate-300">
         <span>Rings Passed: {player.ringsPassed}</span>
-        <span>Capsules: {player.capsulesCollected}</span>
+        <span>Targets: {player.capsulesCollected}</span>
         <span>Satellites Rescued: {player.satellitesRescued}</span>
         <span>Shield Bumps: {player.debrisHits}</span>
       </div>
