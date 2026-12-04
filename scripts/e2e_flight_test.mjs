@@ -8,7 +8,7 @@ async function run() {
   const browser = await chromium.launch({
     headless: true,
     executablePath: process.env.ORBIT_CHROMIUM,
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--enable-unsafe-swiftshader'],
+    args: process.env.ORBIT_D3D11 === '1' ? ['--use-angle=d3d11', '--enable-gpu'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--enable-unsafe-swiftshader'],
   });
 
   try {

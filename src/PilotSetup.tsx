@@ -25,7 +25,7 @@ export function PilotSetup({ names, count, editor, edit, save, close, launch, fl
       ) : (
         <div data-menu-scope="setup">
           <h2 className="font-display text-2xl font-bold">{title}</h2>
-          <p className="my-3 text-sm text-slate-300">Choose a pilot to edit their name.{count === 2 && ' Player 2 can press Cross on their controller to edit theirs.'}</p>
+          <p className="my-3 text-sm text-slate-300">Press Launch to fly. Names are optional.{count === 2 && ' Player 2 can press Cross on their controller to edit theirs.'}</p>
           <div className="grid gap-3">
             <button type="button" data-testid="edit-pilot-1" className={button} onClick={() => edit(0)}>
               Player 1 · {names[0] || 'Add name'}

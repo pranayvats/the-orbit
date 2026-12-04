@@ -427,6 +427,28 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
   console.log('[PASS] Straying beyond checkpoint distance returns pilot behind the active ring');
 }
 
+// One pilot's jump must not erase the other pilot's scoring segment.
+{
+  const missions = new MissionManager(new THREE.Scene(), 2);
+  missions.setActive(true, 2);
+  const ring = missions.getNextRingPosition(1).clone();
+  const normal = ring.clone().sub(missions.getStartingPosition(0)).normalize();
+  const a = createShipPhysics(1, ring.clone().addScaledVector(normal, -3), ring);
+  const b = createShipPhysics(2, missions.getStartingPosition(1), ring);
+  missions.update(1 / 60, 1, a, b, [], 2);
+  a.position.addScaledVector(normal, 6);
+  b.position.copy(ring).addScaledVector(normal, 24);
+  missions.update(1 / 60, 2, a, b, [], 2);
+  assert.equal(missions.state.ringsP1, 1);
+  assert.equal(missions.state.ringsP2, 0);
+  b.position.addScaledVector(normal, 6);
+  const retry = missions.update(1 / 60, 3, a, b, [], 2);
+  assert.ok(retry.eventP2?.includes('returned to ring'));
+  assert.equal(missions.state.ringsP2, 0);
+  assert.ok(b.position.distanceTo(ring.clone().addScaledVector(normal, -RING_RETURN_OFFSET)) < 0.001);
+  missions.dispose();
+}
+
 // 10. Every checkpoint opening, respawn point and straight approach fits in orbit.
 {
   const course = FESTIVAL_CHECKPOINTS.map(({ position }) => new THREE.Vector3(...position));

@@ -45,7 +45,7 @@ export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
-  const [selectedPlayers, setSelectedPlayers] = useState<PlayerCount>(2);
+  const [selectedPlayers, setSelectedPlayers] = useState<PlayerCount>(1);
   const [showControlsBar, setShowControlsBar] = useState(true);
   const [pauseSubView, setPauseSubView] = useState<PauseSubView>('main');
   const [setup, setSetup] = useState<'mission' | 'flight-test' | null>(null);
@@ -210,8 +210,7 @@ export default function App() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <button
                   data-testid="select-1p-btn"
-                  data-menu-default={selectedPlayers === 1 ? '' : undefined}
-                  onClick={() => handleSelectPlayers(1)}
+                    onClick={() => handleSelectPlayers(1)}
                   className={`flex items-center gap-4 rounded-2xl border-2 p-4 text-left transition ${
                     selectedPlayers === 1
                       ? 'border-sky-400 bg-sky-500/15 shadow-lg'
@@ -233,8 +232,7 @@ export default function App() {
 
                 <button
                   data-testid="select-2p-btn"
-                  data-menu-default={selectedPlayers === 2 ? '' : undefined}
-                  onClick={() => handleSelectPlayers(2)}
+                    onClick={() => handleSelectPlayers(2)}
                   className={`flex items-center gap-4 rounded-2xl border-2 p-4 text-left transition ${
                     selectedPlayers === 2
                       ? 'border-amber-400 bg-amber-500/15 shadow-lg'
@@ -282,13 +280,13 @@ export default function App() {
             {/* Big Friendly Mode Buttons */}
             <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <button
-                data-testid="start-mission-btn"
+                data-menu-default data-testid="start-mission-btn"
                 onClick={() => setSetup('mission')}
                 className="flex min-h-17 items-center gap-3 rounded-xl bg-sky-300 px-4 py-3 text-left text-slate-950 shadow-lg transition hover:bg-sky-200 active:scale-[0.98]"
               >
                 <Trophy className="h-6 w-6 shrink-0" />
                 <span>
-                  <span className="block font-display text-sm font-bold">Rescue Match</span>
+                  <span className="block font-display text-sm font-bold">Play · Rescue Match</span>
                   <span className="block text-xs font-semibold">{MATCH_DURATION_SECONDS} seconds · Score points</span>
                 </span>
               </button>
@@ -348,7 +346,7 @@ export default function App() {
           {hud.launchRemaining > 0 && !hud.paused && (
             <div data-testid="launch-countdown" className="absolute inset-0 grid place-items-center">
               <div className="rounded-3xl border border-sky-400/60 bg-slate-950/90 px-10 py-5 text-center">
-                <p className="font-display text-xl font-bold text-sky-100">Get ready</p>
+                <p className="font-display text-xl font-bold text-sky-100">You fly forward on your own!</p>
                 <span className="font-mono-hud text-6xl font-bold text-white">{Math.ceil(hud.launchRemaining)}</span>
               </div>
             </div>
@@ -443,7 +441,7 @@ export default function App() {
             )}
 
             {/* Missing 2nd Controller Warning (2P ONLY) */}
-            {!isSinglePlayer && hud.missingSecondController && (
+            {!isSinglePlayer && hud.missingSecondController && (hud.p1.controller.connected || hud.p2.controller.connected) && (
               <div
                 role="alert"
                 data-testid="missing-controller-warning"
@@ -457,9 +455,9 @@ export default function App() {
           </div>
 
           {hud.mode === 'mission' && (
-            <div className={`pointer-events-none absolute inset-x-0 top-1/4 h-1/2 grid ${isSinglePlayer ? 'grid-cols-1' : 'grid-cols-2'}`}>
-              <OffscreenWaypoint player={hud.p1} />
-              {!isSinglePlayer && <OffscreenWaypoint player={hud.p2} />}
+            <div className={`pointer-events-none absolute inset-0 grid ${isSinglePlayer ? 'grid-cols-1' : 'grid-cols-2'}`}>
+              <OffscreenWaypoint learning={hud.timeRemaining > 75 && hud.launchRemaining <= 0} player={hud.p1} />
+              {!isSinglePlayer && <OffscreenWaypoint learning={hud.timeRemaining > 75 && hud.launchRemaining <= 0} player={hud.p2} />}
             </div>
           )}
 
@@ -857,7 +855,7 @@ function QuickControls({ player }: { player: PlayerState }) {
   );
 }
 
-function OffscreenWaypoint({ player }: { player: PlayerState }) {
+function OffscreenWaypoint({ player, learning }: { player: PlayerState; learning: boolean }) {
   const [x, y] = player.nextRingDir;
   const offset = Math.max(Math.abs(x), Math.abs(y));
   const directionX = offset < 0.001 ? 1 : x / offset;
@@ -866,14 +864,27 @@ function OffscreenWaypoint({ player }: { player: PlayerState }) {
 
   return (
     <div className="relative">
+      {learning && (
+        <div className="absolute left-1/2 top-[72%] w-max max-w-[94%] -translate-x-1/2 rounded-xl bg-slate-950/95 px-3 py-1 text-center text-sm font-bold shadow-lg lg:text-xl">
+          {player.nextRingOutside ? 'Follow the arrow' : 'Steer toward the glowing ring'}
+          <div style={{ color: player.accentColor }}>
+            {player.controller.connected ? 'Move the left stick gently' : player.id === 1 ? 'A ←   D →   W ↑   F ↓' : 'Use the arrow keys'}
+          </div>
+        </div>
+      )}
+      {!player.nextRingOutside && (
+        <div data-testid={`aim-p${player.id}`} aria-label="Ring centre"
+          className="absolute h-5 w-5 -translate-x-1/2 -translate-y-1/2 rotate-45 border-[3px] bg-slate-950/60 shadow-[0_0_0_3px_#071121]"
+          style={{ left: `${50 + x * 50}%`, top: `${50 - y * 50}%`, borderColor: player.accentColor }} />
+      )}
       {player.nextRingOutside && (
         <div
           data-testid={`waypoint-p${player.id}`}
           className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border bg-slate-950/85 p-1.5 shadow-lg"
-          style={{ left: `${50 + directionX * 41}%`, top: `${50 - directionY * 43}%`, color: player.accentColor }}
+          style={{ left: `${50 + directionX * 41}%`, top: `${50 - directionY * 18}%`, color: player.accentColor }}
           aria-label={player.nextRingBehind ? 'Checkpoint behind you' : 'Direction to next checkpoint'}
         >
-          <ChevronUp className="h-5 w-5" style={{ transform: `rotate(${rotation}deg)` }} />
+          <ChevronUp strokeWidth={4} className="h-9 w-9 lg:h-12 lg:w-12" style={{ transform: `rotate(${rotation}deg)` }} />
         </div>
       )}
     </div>
@@ -906,7 +917,7 @@ function PlayerHudPanel({
     : Math.abs(targetX) > 0.25 && Math.abs(targetX) >= Math.abs(targetY)
       ? (targetX > 0 ? 'TURN RIGHT' : 'TURN LEFT')
       : Math.abs(targetY) > 0.25
-        ? (targetY > 0 ? 'PITCH UP' : 'PITCH DOWN')
+        ? (targetY > 0 ? 'GO UP' : 'GO DOWN')
         : 'STRAIGHT AHEAD';
 
   return (

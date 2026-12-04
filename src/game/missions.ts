@@ -70,6 +70,12 @@ const _segmentToPoint = new THREE.Vector3();
 export const RING_RETURN_DISTANCE = 115;
 export const RING_RETURN_OFFSET = 30;
 
+// Leave room to turn on approach, but retry quickly after overshooting.
+function needsReturn(previous: THREE.Vector3, position: THREE.Vector3, centre: THREE.Vector3, normal: THREE.Vector3) {
+  _segment.subVectors(position, centre);
+  return _segment.lengthSq() > RING_RETURN_DISTANCE ** 2 || (_segment.dot(normal) > 28 && _segment.subVectors(previous, centre).dot(normal) <= 28);
+}
+
 /** Squared distance from a point to the ship's movement segment for fast-pass pickup checks. */
 function distanceToMovementSegmentSquared(
   point: THREE.Vector3,
@@ -193,19 +199,19 @@ export class MissionManager {
       opacity: 0.4,
     });
     // Bright player-coloured target rings make the next checkpoint stand out at a distance.
-    const p1MarkerGeo = new THREE.TorusGeometry(13.1, 0.42, 10, 48);
+    const p1MarkerGeo = new THREE.TorusGeometry(11.8, 0.65, 10, 48);
     const p1MarkerMat = new THREE.MeshBasicMaterial({
       color: 0x38d9ff,
       transparent: true,
       opacity: 1,
     });
-    const p2MarkerGeo = new THREE.TorusGeometry(13.8, 0.42, 10, 48);
+    const p2MarkerGeo = new THREE.TorusGeometry(11.8, 0.65, 10, 48);
     const p2MarkerMat = new THREE.MeshBasicMaterial({
       color: 0xffb52e,
       transparent: true,
       opacity: 1,
     });
-    const p1GlowGeo = new THREE.TorusGeometry(15.2, 0.95, 8, 48);
+    const p1GlowGeo = new THREE.TorusGeometry(12.6, 1.2, 8, 48);
     const p1GlowMat = new THREE.MeshBasicMaterial({
       color: 0x0ea5e9,
       transparent: true,
@@ -213,7 +219,7 @@ export class MissionManager {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    const p2GlowGeo = new THREE.TorusGeometry(15.9, 0.95, 8, 48);
+    const p2GlowGeo = new THREE.TorusGeometry(12.6, 1.2, 8, 48);
     const p2GlowMat = new THREE.MeshBasicMaterial({
       color: 0xf59e0b,
       transparent: true,
@@ -537,15 +543,13 @@ export class MissionManager {
 
     // Keep a short movement segment so fast ships cannot skip pickups or checkpoints
     // between rendered frames. A large jump means the ship was reset/teleported.
-    if (
-      !this.hasPreviousPositions ||
-      ship1.position.distanceToSquared(this.previousP1) > 900 ||
-      (playerCount === 2 && ship2.position.distanceToSquared(this.previousP2) > 900)
-    ) {
+    if (!this.hasPreviousPositions || ship1.position.distanceToSquared(this.previousP1) > 900) {
       this.previousP1.copy(ship1.position);
-      this.previousP2.copy(ship2.position);
-      this.hasPreviousPositions = true;
     }
+    if (!this.hasPreviousPositions || ship2.position.distanceToSquared(this.previousP2) > 900) {
+      this.previousP2.copy(ship2.position);
+    }
+    this.hasPreviousPositions = true;
 
     // 1. Animate active rings
     for (let i = 0; i < this.rings.length; i++) {
@@ -564,12 +568,12 @@ export class MissionManager {
     // to the approach side of that same ring, like a racing-game checkpoint reset.
     const ring1 = this.rings[this.state.nextRingP1];
     let returnedP1 = false;
-    if (ship1.position.distanceToSquared(ring1.position) > RING_RETURN_DISTANCE * RING_RETURN_DISTANCE) {
+    if (needsReturn(this.previousP1, ship1.position, ring1.position, ring1.normal)) {
       const spawn = ring1.position.clone().addScaledVector(ring1.normal, -RING_RETURN_OFFSET);
       resetShipPhysics(ship1, spawn, ring1.position);
       this.previousP1.copy(spawn);
       returnedP1 = true;
-      eventP1 = 'Too far from checkpoint — returned to ring!';
+      eventP1 = 'Try again · returned to ring';
     }
     if (
       !returnedP1 &&
@@ -593,12 +597,12 @@ export class MissionManager {
     if (playerCount === 2) {
       const ring2 = this.rings[this.state.nextRingP2];
       let returnedP2 = false;
-      if (ship2.position.distanceToSquared(ring2.position) > RING_RETURN_DISTANCE * RING_RETURN_DISTANCE) {
+      if (needsReturn(this.previousP2, ship2.position, ring2.position, ring2.normal)) {
         const spawn = ring2.position.clone().addScaledVector(ring2.normal, -RING_RETURN_OFFSET);
         resetShipPhysics(ship2, spawn, ring2.position);
         this.previousP2.copy(spawn);
         returnedP2 = true;
-        eventP2 = 'Too far from checkpoint — returned to ring!';
+        eventP2 = 'Try again · returned to ring';
       }
       if (
         !returnedP2 &&

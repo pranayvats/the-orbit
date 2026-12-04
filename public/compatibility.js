@@ -33,7 +33,7 @@
     var key = event.keyCode;
     if (key === 27 && !event.repeat) togglePause();
     if (event.target.tagName === 'BUTTON' && key === 32) return;
-    if ((key >= 37 && key <= 40) || key === 32) {
+    if ((key >= 37 && key <= 40) || key === 32 || key === 83) {
       keys[key] = true; event.preventDefault();
     }
   });
@@ -73,7 +73,7 @@
       var vertical = (pressed(40, now) || down(pad, 13) ? 1 : 0) - (pressed(38, now) || down(pad, 12) ? 1 : 0);
       x = Math.max(22, Math.min(818, x + (horizontal || axis(pad, 0)) * 225 * dt));
       y = Math.max(22, Math.min(413, y + (vertical || axis(pad, 1)) * 225 * dt));
-      depth += (pressed(32, now) || down(pad, 6) ? 0.09 : 0.32) * dt;
+      depth += (pressed(32, now) || pressed(83, now) || down(pad, 6) ? 0.09 : 0.32) * dt;
       if (depth >= 1) {
         if (Math.pow(x - targetX, 2) + Math.pow(y - targetY, 2) < 73 * 73) score++;
         gate++;

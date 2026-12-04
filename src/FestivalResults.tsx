@@ -51,7 +51,7 @@ export function FestivalResults({ match, mode, pilots }: {
   return (
     <section className="mt-4 rounded-2xl border border-sky-400/30 bg-slate-950/80 p-4 text-left">
       <h3 className="font-display text-lg font-bold text-sky-200">Festival leaderboard</h3>
-      <p className="mt-1 text-sm text-slate-300">Share a score on the presentation under a generated callsign.</p>
+      <p className="mt-1 text-sm text-slate-300">Share a score on this board under a generated callsign.</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {pilots.filter((pilot) => pilot.score > 0 && !posted.includes(pilot.id)).map((pilot) => (
           <button

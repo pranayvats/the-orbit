@@ -189,7 +189,7 @@ function buildCrewDragonModel(
   const whiteHullMat = new THREE.MeshStandardMaterial({
     color: 0xf4f6f8,
     map: hullTex,
-    roughness: 0.48,
+    roughness: 0.61,
     metalness: 0.14,
   });
   const darkCarbonMat = new THREE.MeshStandardMaterial({
@@ -210,7 +210,7 @@ function buildCrewDragonModel(
   });
   const windowMat = new THREE.MeshPhysicalMaterial({
     color: 0x738999,
-    roughness: 0.06,
+    roughness: 0.14,
     metalness: 0.1,
     clearcoat: 1.0,
     clearcoatRoughness: 0.05,
@@ -426,7 +426,7 @@ function buildCrewDragonModel(
     cockpitAnchor,
     updateInstruments,
     cockpitOccluders: root.children.filter(
-      (child) => child !== cockpitAnchor && child !== canopyGlass && !child.userData.isCockpitInterior,
+      (child) => child !== beaconLight && child !== cockpitAnchor && child !== canopyGlass && !child.userData.isCockpitInterior,
     ),
     thrusterCones,
     shieldBubble,
@@ -449,7 +449,7 @@ function buildOrionMpcmModel(
   const crewHullMat = new THREE.MeshStandardMaterial({
     color: 0xeff2f6,
     map: hullTex,
-    roughness: 0.44,
+    roughness: 0.58,
     metalness: 0.25,
   });
   const kaptonGoldMat = new THREE.MeshStandardMaterial({
@@ -475,7 +475,7 @@ function buildOrionMpcmModel(
   });
   const windowMat = new THREE.MeshPhysicalMaterial({
     color: 0xfde68a,
-    roughness: 0.06,
+    roughness: 0.14,
     metalness: 0.1,
     clearcoat: 1.0,
     clearcoatRoughness: 0.05,
@@ -685,7 +685,7 @@ function buildOrionMpcmModel(
     cockpitAnchor,
     updateInstruments,
     cockpitOccluders: root.children.filter(
-      (child) => child !== cockpitAnchor && child !== canopyGlass && !child.userData.isCockpitInterior,
+      (child) => child !== beaconLight && child !== cockpitAnchor && child !== canopyGlass && !child.userData.isCockpitInterior,
     ),
     thrusterCones,
     shieldBubble,
