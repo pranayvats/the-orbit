@@ -9,7 +9,7 @@ const { chromium } = require(process.env.ORBIT_PLAYWRIGHT || 'playwright');
 const browser = await chromium.launch({
   headless: true,
   executablePath: process.env.ORBIT_CHROMIUM,
-  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  args: process.env.ORBIT_D3D11 === '1' ? ['--use-angle=d3d11', '--enable-gpu'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
 const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
 const errors = [];
@@ -139,7 +139,9 @@ try {
   await page.goto(process.env.ORBIT_URL || 'http://127.0.0.1:3000');
   await page.getByTestId('select-2p-btn').waitFor();
   await page.evaluate(async () => {
-    const { GameEngine } = await import('/src/game/GameEngine.ts');
+    // Vite may append a timestamp after edits. Instrument the module used by the page.
+    const resource = performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname === '/src/game/GameEngine.ts');
+    const { GameEngine } = await import(resource?.name ?? '/src/game/GameEngine.ts');
     const originalStart = GameEngine.prototype.startGame;
     GameEngine.prototype.startGame = function (...args) {
       window.orbitEngine = this;

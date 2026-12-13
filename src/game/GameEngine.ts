@@ -42,6 +42,7 @@ export function shouldAutoPauseForVisibility(
   return hidden && !paused && (mode === 'mission' || mode === 'flight-test');
 }
 
+let integratedUHD = false;
 export function detectSoftwareWebGL(): boolean {
   try {
     const canvas = document.createElement('canvas');
@@ -50,6 +51,7 @@ export function detectSoftwareWebGL(): boolean {
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param));
+    integratedUHD = /Intel.*UHD/i.test(gpu);
     gl.getExtension('WEBGL_lose_context')?.loseContext();
     return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
   } catch {
@@ -121,7 +123,7 @@ export class GameEngine {
     this.graphicsPreset = graphicsPreset;
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: !this.isSoftwareGl && !integratedUHD,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -243,8 +245,8 @@ export class GameEngine {
 
     if (playMode === 'mission') {
       this.missions.setActive(true, playerCount);
-      this.eventP1 = 'Follow your highlighted ring';
-      this.eventP2 = playerCount === 2 ? 'Follow your highlighted ring' : null;
+      this.eventP1 = 'Aim for the diamond';
+      this.eventP2 = playerCount === 2 ? 'Aim for the diamond' : null;
       this.eventTimerP1 = 5.3;
       this.eventTimerP2 = playerCount === 2 ? 5.3 : 0;
       const target1 = this.missions.getNextRingPosition(1);
@@ -365,7 +367,7 @@ export class GameEngine {
   public setGraphicsPreset(preset: GraphicsPreset) {
     this.graphicsPreset = preset;
     this.slowSeconds = 0;
-    this.applyGraphicsTier(preset === 'auto' ? (this.isSoftwareGl ? 'low' : 'medium') : preset);
+    this.applyGraphicsTier(preset === 'auto' ? (this.isSoftwareGl || integratedUHD ? 'low' : 'medium') : preset);
   }
 
   private applyGraphicsTier(tier: GraphicsTier) {
@@ -485,7 +487,17 @@ export class GameEngine {
       this.elapsed += delta;
       this.world.update(delta, this.elapsed);
 
-      updateShipPhysics(this.ship1, sampled.p1, delta);
+      // Ease into full steering authority independently as each pilot clears rings.
+        if (this.mode === 'mission') {
+          const scores = this.missions.state;
+          for (const slot of ['p1', 'p2'] as const) {
+            const rings = slot === 'p1' ? scores.ringsP1 : scores.ringsP2;
+            const gain = Math.min(1, 0.55 + rings * 0.09);
+            sampled[slot].yaw *= gain;
+            sampled[slot].pitch *= gain;
+          }
+        }
+        updateShipPhysics(this.ship1, sampled.p1, delta);
       if (this.playerCount === 2) {
         updateShipPhysics(this.ship2, sampled.p2, delta);
       }
@@ -544,7 +556,7 @@ export class GameEngine {
     this.renderViewports();
 
     this.hudAcc += delta;
-    if (this.hudAcc >= 0.065) {
+    if (this.hudAcc >= 0.065 || sampled.p1.switchCameraPressed || sampled.p2.switchCameraPressed) {
       this.hudAcc = 0;
       this.emitHud(sampled);
     }
@@ -667,7 +679,8 @@ export class GameEngine {
     const setOccluders = (model: SpacecraftModel, visible: boolean) => {
       model.canopyGlass.visible = visible;
       model.cockpitOccluders.forEach((object) => {
-        object.visible = visible;
+        object.visible = visible && (object !== model.shieldBubble ||
+          (model === this.ship1Model ? this.ship1 : this.ship2).shieldCooldown > 0);
       });
     };
 
@@ -742,8 +755,8 @@ export class GameEngine {
     return {
       distance,
       behind,
-      outside: behind || scale > 1,
-      dir: [x / scale, y / scale],
+      outside: behind || Math.abs(x) > 0.9 || y > 0.54 || y < -0.4,
+      dir: behind && Math.abs(x) + Math.abs(y) < 0.08 ? [1, 0] : [x / scale, y / scale],
     };
   }
 

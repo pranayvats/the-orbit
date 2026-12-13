@@ -46,7 +46,7 @@ export function createOrbitalWorld(
   const sunTarget = new THREE.Object3D();
   sunTarget.position.copy(ISS_POSITION);
   scene.add(sunTarget);
-  const sunLight = new THREE.DirectionalLight(0xfff9ee, 3.1);
+  const sunLight = new THREE.DirectionalLight(0xfff3df, 2.85);
   sunLight.position.copy(sunDir).multiplyScalar(800).add(ISS_POSITION);
   sunLight.target = sunTarget;
   if (!isSoftwareGl) {
@@ -66,7 +66,7 @@ export function createOrbitalWorld(
   disposables.push(sunLight.shadow);
 
   // Subtle cool-blue Earthshine bounce from below + near-black space ambient
-  const hemiLight = new THREE.HemisphereLight(0x7794b4, 0x395784, 0.48);
+  const hemiLight = new THREE.HemisphereLight(0x465777, 0x8ebfff, 0.64);
   scene.add(hemiLight);
 
   // Distant crisp Solar Disc (realistic angular glare)
@@ -177,7 +177,7 @@ export function createOrbitalWorld(
     roughness: 0.92,
     metalness: 0.0,
     bumpMap: earthTex.bumpMap,
-    bumpScale: 0.48,
+    bumpScale: 0.18,
   });
 
   // Inject night-side city lights cleanly along the solar terminator
@@ -213,7 +213,7 @@ export function createOrbitalWorld(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
          float ocean = smoothstep(0.012, 0.088, diffuseColor.b - max(diffuseColor.r, diffuseColor.g));
-         roughnessFactor = mix(roughnessFactor, mix(0.9, 0.22, ocean), uPhotographic);`,
+         roughnessFactor = mix(roughnessFactor, mix(0.94, 0.31, ocean), uPhotographic);`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -250,7 +250,7 @@ export function createOrbitalWorld(
     roughness: 0.92,
     metalness: 0.0,
     transparent: true,
-    opacity: 0.83,
+    opacity: 0.64,
     depthWrite: false,
   });
   disposables.push(cloudGeo, cloudMat);
@@ -391,8 +391,8 @@ function buildRealisticISS(
 
   const moduleWhiteMat = new THREE.MeshStandardMaterial({
     color: 0xe8ecf0,
-    roughness: 0.46,
-    metalness: 0.28,
+    roughness: 0.63,
+    metalness: 0.13,
   });
   const trussMetalMat = new THREE.MeshStandardMaterial({
     color: 0x8d99ae,
@@ -407,7 +407,7 @@ function buildRealisticISS(
   const solarMat = new THREE.MeshStandardMaterial({
     map: solarTex,
     color: 0xffffff,
-    roughness: 0.24,
+    roughness: 0.34,
     metalness: 0.48,
     side: THREE.DoubleSide,
   });
