@@ -25,6 +25,9 @@ export function navigateMenu(
       cycleSelect(current, 1);
     } else {
       current.click();
+      if (!current.isConnected || current.matches(':disabled')) {
+        if (scope.isConnected) scope.querySelector<HTMLElement>('[data-menu-default]')?.focus();
+      }
     }
     return true;
   }

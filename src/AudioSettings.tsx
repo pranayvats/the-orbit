@@ -8,12 +8,25 @@ const selectStyle = 'rounded-lg border border-slate-500 bg-slate-950 px-2 py-1.5
 export function AudioSettings({ onBack }: { onBack: () => void }) {
   const [settings, setSettings] = useState(() => soundManager.getSettings());
   const [localLabel, setLocalLabel] = useState('');
+  const [song, setSong] = useState('');
+  const [service, setService] = useState('spotify');
   const audioInput = useRef<HTMLInputElement>(null);
 
   async function choose(track: MusicTrack, file?: File) {
     const success = await soundManager.chooseTrack(track, file);
     setSettings(soundManager.getSettings());
     setLocalLabel(file ? (success ? 'Your audio file is playing.' : 'This browser could not play the file.') : '');
+  }
+
+  function openSongSearch() {
+    const query = song.trim();
+    if (!query) return;
+    const encoded = encodeURIComponent(query);
+    const url = service === 'spotify' ? `https://open.spotify.com/search/${encoded}`
+      : `https://music.youtube.com/search?q=${encoded}`;
+    // Playback stays in the listener's signed-in music service.
+    void choose('off');
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   return (
@@ -35,6 +48,24 @@ export function AudioSettings({ onBack }: { onBack: () => void }) {
           event.target.value = '';
         }} />
         <button className={buttonStyle} onClick={() => audioInput.current?.click()}>Play an audio file</button>
+        <form className="grid gap-2 rounded-xl border border-slate-600 px-3 py-2" onSubmit={(event) => {
+          event.preventDefault();
+          openSongSearch();
+        }}>
+          <label className="grid gap-1 text-sm">Find a song or artist
+            <input className={selectStyle} value={song} maxLength={120}
+              onChange={(event) => setSong(event.target.value)} placeholder="Type a song or artist" />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <select aria-label="Music service" className={selectStyle} value={service}
+              onChange={(event) => setService(event.target.value)}>
+              <option value="spotify">Spotify</option>
+              <option value="youtube">YouTube Music</option>
+            </select>
+            <button type="submit" disabled={!song.trim()} className={`${buttonStyle} disabled:opacity-45`}>Search in new tab</button>
+          </div>
+          <p className="text-xs text-slate-300">Start the song in your music service, then return and resume the game. Your ring chime setting stays the same.</p>
+        </form>
         {localLabel && <p role="status" className="text-sm text-slate-200">{localLabel}</p>}
         {([
           ['music', 'Music'],

@@ -601,19 +601,7 @@ export class GameEngine {
       this.ship1Model.shieldBubble.rotation.y += delta * 2.5;
     }
 
-    const p1BoostFactor =
-      0.28 +
-      (this.ship1.speed / this.ship1.maxSpeed) * 0.85 +
-      throttleP1 * 0.65 -
-      brakeP1 * 0.25;
-    for (const cone of this.ship1Model.thrusterCones) {
-      cone.scale.z = THREE.MathUtils.damp(
-        cone.scale.z,
-        Math.max(0.12, p1BoostFactor),
-        12,
-        Math.max(delta, 0.016),
-      );
-    }
+    this.updatePlume(this.ship1Model, throttleP1, brakeP1, this.ship1.boostRemaining, delta);
 
     this.ship1Model.root.updateMatrixWorld(true);
     this.particles1.update(
@@ -636,19 +624,7 @@ export class GameEngine {
         this.ship2Model.shieldBubble.rotation.y += delta * 2.5;
       }
 
-      const p2BoostFactor =
-        0.28 +
-        (this.ship2.speed / this.ship2.maxSpeed) * 0.85 +
-        throttleP2 * 0.65 -
-        brakeP2 * 0.25;
-      for (const cone of this.ship2Model.thrusterCones) {
-        cone.scale.z = THREE.MathUtils.damp(
-          cone.scale.z,
-          Math.max(0.12, p2BoostFactor),
-          12,
-          Math.max(delta, 0.016),
-        );
-      }
+      this.updatePlume(this.ship2Model, throttleP2, brakeP2, this.ship2.boostRemaining, delta);
 
       this.ship2Model.root.updateMatrixWorld(true);
       this.particles2.update(
@@ -661,6 +637,17 @@ export class GameEngine {
         -1.75,
         this.mode === 'flight-test' || this.mode === 'mission',
       );
+    }
+  }
+
+  private updatePlume(model: SpacecraftModel, throttle: number, brake: number, ringBoost: number, delta: number) {
+    // Inertia keeps the ship moving without a continuous engine burn.
+    const power = brake > 0.02 ? 0 : Math.max(throttle, ringBoost > 0 ? 0.28 : 0);
+    for (const cone of model.thrusterCones) {
+      const scale = THREE.MathUtils.damp(cone.scale.z, 0.025 + power * 1.25, 15, delta);
+      cone.scale.z = scale;
+      cone.scale.setX(0.35 + 0.65 * Math.min(1, scale));
+      cone.scale.setY(cone.scale.x);
     }
   }
 

@@ -135,3 +135,9 @@
   .split .pilot-strip button { padding: 2px }
   .pilot-cue { top: 62% }
 }
+
+.font-display, .event-name, .pilot-count button > span, .mission-clock > span:first-child {
+  text-transform: uppercase;
+}
+.pilot-count button > span { font-family: 'Orbitron', system-ui, sans-serif; letter-spacing: .035em; }
+.pilot-count small { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; text-transform:none; letter-spacing:normal; }
