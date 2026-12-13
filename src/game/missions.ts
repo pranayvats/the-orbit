@@ -73,7 +73,13 @@ export const RING_RETURN_OFFSET = 30;
 // Leave room to turn on approach, but retry quickly after overshooting.
 function needsReturn(previous: THREE.Vector3, position: THREE.Vector3, centre: THREE.Vector3, normal: THREE.Vector3) {
   _segment.subVectors(position, centre);
-  return _segment.lengthSq() > RING_RETURN_DISTANCE ** 2 || (_segment.dot(normal) > 28 && _segment.subVectors(previous, centre).dot(normal) <= 28);
+  const distanceSq = _segment.lengthSq();
+  if (distanceSq > RING_RETURN_DISTANCE ** 2) return true;
+  // The quick retry is only for a missed approach. The plane also extends
+  // across side missions, where the pilot must be free to turn back.
+  const ahead = _segment.dot(normal);
+  const lateralSq = Math.max(0, distanceSq - ahead * ahead);
+  return lateralSq < 24 ** 2 && ahead > 28 && _segment.subVectors(previous, centre).dot(normal) <= 28;
 }
 
 /** Squared distance from a point to the ship's movement segment for fast-pass pickup checks. */
@@ -201,13 +207,13 @@ export class MissionManager {
     // Bright player-coloured target rings make the next checkpoint stand out at a distance.
     const p1MarkerGeo = new THREE.TorusGeometry(11.8, 0.65, 10, 48);
     const p1MarkerMat = new THREE.MeshBasicMaterial({
-      color: 0x38d9ff,
+      color: 0x168aff,
       transparent: true,
       opacity: 1,
     });
     const p2MarkerGeo = new THREE.TorusGeometry(11.8, 0.65, 10, 48);
     const p2MarkerMat = new THREE.MeshBasicMaterial({
-      color: 0xffb52e,
+      color: 0xff8c16,
       transparent: true,
       opacity: 1,
     });
@@ -437,7 +443,7 @@ export class MissionManager {
     this.disposables.push(solarTex);
 
     const busGeo = new THREE.CylinderGeometry(1.1, 1.1, 2.7, 14);
-    const dishGeo = new THREE.ConeGeometry(1.25, 0.55, 16, 1, true);
+    const dishGeo = new THREE.LatheGeometry([0, 0.4, 0.8, 1.25].map(r => new THREE.Vector2(r, r * r * 0.34)), 16);
     const wingGeo = new THREE.BoxGeometry(5.4, 0.06, 1.75);
     const beaconGeo = new THREE.SphereGeometry(0.45, 10, 10);
 
@@ -506,7 +512,7 @@ export class MissionManager {
   private updateRingMarkers() {
     for (let i = 0; i < this.rings.length; i++) {
       const active = i === this.state.nextRingP1 || (this.playerCount === 2 && i === this.state.nextRingP2);
-      this.rings[i].sign.material.opacity = active ? 0.94 : 0.43;
+      this.rings[i].sign.material.opacity = active ? 1 : 0.32;
       this.rings[i].p1Marker.visible = i === this.state.nextRingP1;
       this.rings[i].p2Marker.visible =
         this.playerCount === 2 && i === this.state.nextRingP2;
@@ -709,44 +715,32 @@ export class MissionManager {
       sat.beaconMat.color.setHex(blink ? 0xf59e0b : 0x78350f);
 
       const d1 = ship1.position.distanceTo(sat.group.position);
-      if (d1 < 11.5) {
-        sat.p1Progress = Math.min(1, sat.p1Progress + delta * 1.0);
-        this.state.rescuingProgressP1 = Math.max(this.state.rescuingProgressP1, sat.p1Progress);
-        if (sat.p1Progress >= 1) {
-          sat.needsRescue = false;
-          sat.p1Progress = 0;
-          sat.p2Progress = 0;
-          sat.respawnTimer = 11.0;
-          sat.beaconMat.color.setHex(0x10b981);
-          this.state.satellitesP1 += 1;
+      const d2 = playerCount === 2 ? ship2.position.distanceTo(sat.group.position) : Infinity;
+      // Resolve both pilots together. Keep progress above 1 for this frame so
+      // the first to finish wins even when both cross the threshold in one tick.
+      sat.p1Progress = Math.max(0, sat.p1Progress + (d1 < 11.5 ? delta : -delta / 2));
+      sat.p2Progress = Math.max(0, sat.p2Progress + (d2 < 11.5 ? delta : -delta / 2));
+      if (Math.max(sat.p1Progress, sat.p2Progress) >= 1) {
+        const lead = sat.p1Progress - sat.p2Progress;
+        const firstWins = Math.abs(lead) > 1e-6 ? lead > 0
+          : Math.abs(d1 - d2) > 1e-6 ? d1 < d2 : i % 2 === 0;
+        sat.needsRescue = false;
+        sat.p1Progress = sat.p2Progress = 0;
+        sat.respawnTimer = 11;
+        sat.beaconMat.color.setHex(0x10b981);
+        if (firstWins) {
+          this.state.satellitesP1++;
           this.state.scoreP1 += 150;
-          soundManager.playSatelliteRescue();
-          eventP1 = 'Satellite Rescued! +150';
-        }
-      } else {
-        sat.p1Progress = Math.max(0, sat.p1Progress - delta * 0.5);
-      }
-
-      if (playerCount === 2) {
-        const d2 = ship2.position.distanceTo(sat.group.position);
-        if (sat.needsRescue && d2 < 11.5) {
-          sat.p2Progress = Math.min(1, sat.p2Progress + delta * 1.0);
-          this.state.rescuingProgressP2 = Math.max(this.state.rescuingProgressP2, sat.p2Progress);
-          if (sat.p2Progress >= 1) {
-            sat.needsRescue = false;
-            sat.p1Progress = 0;
-            sat.p2Progress = 0;
-            sat.respawnTimer = 11.0;
-            sat.beaconMat.color.setHex(0x10b981);
-            this.state.satellitesP2 += 1;
-            this.state.scoreP2 += 150;
-            soundManager.playSatelliteRescue();
-            eventP2 = 'Satellite Rescued! +150';
-          }
+          eventP1 = 'Satellite rescued! +150';
         } else {
-          sat.p2Progress = Math.max(0, sat.p2Progress - delta * 0.5);
+          this.state.satellitesP2++;
+          this.state.scoreP2 += 150;
+          eventP2 = 'Satellite rescued! +150';
         }
+        soundManager.playSatelliteRescue();
       }
+      if (d1 < 11.5) this.state.rescuingProgressP1 = Math.max(this.state.rescuingProgressP1, sat.p1Progress);
+      if (d2 < 11.5) this.state.rescuingProgressP2 = Math.max(this.state.rescuingProgressP2, sat.p2Progress);
     }
 
     // 4. Space Debris Avoidance (friendly shield bounce, no violence)

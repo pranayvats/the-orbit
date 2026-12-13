@@ -25,7 +25,7 @@ export function PilotSetup({ names, count, editor, edit, save, close, launch, fl
       ) : (
         <div data-menu-scope="setup">
           <h2 className="font-display text-2xl font-bold">{title}</h2>
-          <p className="my-3 text-sm text-slate-300">Press Launch to fly. Names are optional.{count === 2 && ' Player 2 can press Cross on their controller to edit theirs.'}</p>
+          <p className="my-3 text-sm text-slate-300">Choose a name or press Launch to fly.{count === 2 && ' Player 2 can press Cross on their controller to edit theirs.'}</p>
           <div className="grid gap-3">
             <button type="button" data-testid="edit-pilot-1" className={button} onClick={() => edit(0)}>
               Player 1 · {names[0] || 'Add name'}
@@ -36,9 +36,16 @@ export function PilotSetup({ names, count, editor, edit, save, close, launch, fl
               </button>
             )}
           </div>
+          {!flightTest && (
+            <div className="my-4 grid gap-1 border-l-2 border-sky-400 pl-4 text-sm leading-6 text-slate-200">
+              <p><b className="text-sky-300">+100</b> Fly through your glowing ring.</p>
+              <p><b className="text-amber-300">+50</b> Collect a star or spacecraft target.</p>
+              <p><b className="text-emerald-300">+150</b> Stay by a blinking satellite for 1 second.</p>
+            </div>
+          )}
           <div className="mt-5 flex flex-wrap gap-3">
             <button type="button" data-menu-back className={button} onClick={close}>Back</button>
-            <button type="button" data-menu-default data-testid="launch-match" className="rounded-lg bg-sky-400 px-4 py-2 font-bold text-slate-950" onClick={launch}>Launch</button>
+            <button type="button" data-menu-default data-testid="launch-match" className="grow rounded-lg bg-sky-400 px-4 py-3 font-bold text-slate-950" onClick={launch}>Launch</button>
           </div>
           <p className="mt-4 text-xs text-slate-400">D-pad / Left stick · Cross select · Circle back</p>
         </div>
@@ -81,7 +88,7 @@ function NameEditor({ pilot, name, close, save }: {
         <button type="button" className={button} onClick={() => add(' ')}>Space</button>
         <button type="button" className={button} onClick={() => setDraft((value) => Array.from(value).slice(0, -1).join(''))}>Delete</button>
         <button type="button" className={button} data-menu-back onClick={close}>Cancel</button>
-        <button type="submit" className="rounded-lg bg-sky-400 px-4 py-2 font-bold text-slate-950">Save name</button>
+        <button type="submit" className="grow rounded-lg bg-sky-400 px-4 py-3 font-bold text-slate-950">Save name</button>
       </div>
       <p className="mt-4 text-xs text-slate-400">D-pad / Left stick · Cross type · Circle cancel</p>
     </form>
