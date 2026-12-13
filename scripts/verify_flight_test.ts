@@ -474,3 +474,32 @@ console.log('=== MILESTONE 1: TWO-PLAYER FLIGHT TEST VERIFICATION ===');
 }
 
 console.log('=== ALL UNIT & INTEGRATION TESTS PASSED ===');
+
+// The final fraction of a second can belong to either pilot.
+for (const [x1, x2, winner] of [[5, 0, 2], [0, 5, 1]]) {
+  const missions = new MissionManager(new THREE.Scene(), 1);
+  missions.setActive(true, 2);
+  const location = new THREE.Vector3(-42, 279, -46);
+  const a = createShipPhysics(1, location.clone().addScalar(x1), location);
+  const b = createShipPhysics(2, location.clone().addScalar(x2), location);
+  for (let i = 0; i < 62; i++) missions.update(1 / 60, i / 60, a, b, [], 2);
+  assert.equal(missions.state.satellitesP1, Number(winner === 1));
+  assert.equal(missions.state.satellitesP2, Number(winner === 2));
+  missions.dispose();
+}
+{
+  const missions = new MissionManager(new THREE.Scene(), 1);
+  missions.setActive(true, 1);
+  const { position, normal } = missions.getNextRing(1);
+  const side = new THREE.Vector3(normal.z, 0, -normal.x).normalize();
+  const start = position.clone().addScaledVector(normal, 26).addScaledVector(side, 36);
+  const a = createShipPhysics(1, start, position);
+  const b = createShipPhysics(2, start, position);
+  missions.update(0.05, 0, a, b, [], 1);
+  a.position.addScaledVector(normal, 3);
+  const result = missions.update(0.05, 0.05, a, b, [], 1);
+  assert.ok(!result.eventP1?.includes('returned to ring'));
+  assert.equal(missions.state.ringsP1, 0);
+  missions.dispose();
+}
+console.log('[PASS] Simultaneous rescues and lateral detours');

@@ -245,10 +245,8 @@ export class GameEngine {
 
     if (playMode === 'mission') {
       this.missions.setActive(true, playerCount);
-      this.eventP1 = 'Aim for the diamond';
-      this.eventP2 = playerCount === 2 ? 'Aim for the diamond' : null;
-      this.eventTimerP1 = 5.3;
-      this.eventTimerP2 = playerCount === 2 ? 5.3 : 0;
+      this.eventP1 = this.eventP2 = null;
+      this.eventTimerP1 = this.eventTimerP2 = 0;
       const target1 = this.missions.getNextRingPosition(1);
       const target2 = this.missions.getNextRingPosition(2);
       resetShipPhysics(
@@ -347,6 +345,7 @@ export class GameEngine {
   }
 
   private handleVisibilityChange = () => {
+    soundManager.setHidden(document.hidden);
     // Do not let a match run while its tab is hidden. Keep the pause in place
     // when the player returns so they can resume deliberately.
     if (shouldAutoPauseForVisibility(document.hidden, this.mode, this.paused)) {
@@ -400,6 +399,7 @@ export class GameEngine {
     this.environment.dispose();
     this.environment = this.createEnvironment();
     this.scene.environment = this.environment.texture;
+    this.applyGraphicsTier(this.graphicsTier);
     this.contextLost = false;
     this.lastTime = performance.now();
     this.onContextLostCb?.(false);
@@ -469,13 +469,17 @@ export class GameEngine {
     if (this.mode === 'menu' || this.mode === 'results') {
       this.elapsed += delta;
       this.world.update(delta, this.elapsed);
-      const angle = this.elapsed * 0.08;
+      const angle = 0.73 + Math.sin(this.elapsed * 0.085) * 0.48;
       this.camP1.position.set(
-        Math.sin(angle) * 44,
-        285,
-        -70 + Math.cos(angle) * 44,
+        Math.sin(angle) * 39,
+        302,
+        -70 + Math.cos(angle) * 39,
       );
       this.camP1.lookAt(ISS_POSITION);
+      if (this.mode === 'menu' && this.container.clientWidth >= 960) {
+        this.camP1.translateX(Math.min(27, this.camP1.aspect * 14));
+        this.camP1.translateY(-3);
+      }
       soundManager.updateEngineAndMusic(0, false);
     } else if (!this.paused && this.launchRemaining > 0) {
       this.launchRemaining = Math.max(0, this.launchRemaining - rawDelta);
@@ -487,19 +491,12 @@ export class GameEngine {
       this.elapsed += delta;
       this.world.update(delta, this.elapsed);
 
-      // Ease into full steering authority independently as each pilot clears rings.
-        if (this.mode === 'mission') {
-          const scores = this.missions.state;
-          for (const slot of ['p1', 'p2'] as const) {
-            const rings = slot === 'p1' ? scores.ringsP1 : scores.ringsP2;
-            const gain = Math.min(1, 0.55 + rings * 0.09);
-            sampled[slot].yaw *= gain;
-            sampled[slot].pitch *= gain;
-          }
-        }
-        updateShipPhysics(this.ship1, sampled.p1, delta);
-      if (this.playerCount === 2) {
-        updateShipPhysics(this.ship2, sampled.p2, delta);
+      // Use the same controls in practice and every lap. Substep slow
+      // frames so the timer and the ships don't run at different speeds.
+      const steps = Math.ceil(delta / (1 / 30));
+      for (let i = 0; i < steps; i++) {
+        updateShipPhysics(this.ship1, sampled.p1, delta / steps);
+        if (this.playerCount === 2) updateShipPhysics(this.ship2, sampled.p2, delta / steps);
       }
 
       if (this.mode === 'mission') {
@@ -544,11 +541,11 @@ export class GameEngine {
       soundManager.updateEngineAndMusic(0, false);
     }
 
-    if (this.eventTimerP1 > 0) {
+    if (!this.paused && this.eventTimerP1 > 0) {
       this.eventTimerP1 -= delta;
       if (this.eventTimerP1 <= 0) this.eventP1 = null;
     }
-    if (this.eventTimerP2 > 0) {
+    if (!this.paused && this.eventTimerP2 > 0) {
       this.eventTimerP2 -= delta;
       if (this.eventTimerP2 <= 0) this.eventP2 = null;
     }
@@ -604,19 +601,7 @@ export class GameEngine {
       this.ship1Model.shieldBubble.rotation.y += delta * 2.5;
     }
 
-    const p1BoostFactor =
-      0.28 +
-      (this.ship1.speed / this.ship1.maxSpeed) * 0.85 +
-      throttleP1 * 0.65 -
-      brakeP1 * 0.25;
-    for (const cone of this.ship1Model.thrusterCones) {
-      cone.scale.z = THREE.MathUtils.damp(
-        cone.scale.z,
-        Math.max(0.12, p1BoostFactor),
-        12,
-        Math.max(delta, 0.016),
-      );
-    }
+    this.updatePlume(this.ship1Model, throttleP1, brakeP1, this.ship1.boostRemaining, delta);
 
     this.ship1Model.root.updateMatrixWorld(true);
     this.particles1.update(
@@ -639,19 +624,7 @@ export class GameEngine {
         this.ship2Model.shieldBubble.rotation.y += delta * 2.5;
       }
 
-      const p2BoostFactor =
-        0.28 +
-        (this.ship2.speed / this.ship2.maxSpeed) * 0.85 +
-        throttleP2 * 0.65 -
-        brakeP2 * 0.25;
-      for (const cone of this.ship2Model.thrusterCones) {
-        cone.scale.z = THREE.MathUtils.damp(
-          cone.scale.z,
-          Math.max(0.12, p2BoostFactor),
-          12,
-          Math.max(delta, 0.016),
-        );
-      }
+      this.updatePlume(this.ship2Model, throttleP2, brakeP2, this.ship2.boostRemaining, delta);
 
       this.ship2Model.root.updateMatrixWorld(true);
       this.particles2.update(
@@ -667,6 +640,17 @@ export class GameEngine {
     }
   }
 
+  private updatePlume(model: SpacecraftModel, throttle: number, brake: number, ringBoost: number, delta: number) {
+    // Inertia keeps the ship moving without a continuous engine burn.
+    const power = brake > 0.02 ? 0 : Math.max(throttle, ringBoost > 0 ? 0.28 : 0);
+    for (const cone of model.thrusterCones) {
+      const scale = THREE.MathUtils.damp(cone.scale.z, 0.025 + power * 1.25, 15, delta);
+      cone.scale.z = scale;
+      cone.scale.setX(0.35 + 0.65 * Math.min(1, scale));
+      cone.scale.setY(cone.scale.x);
+    }
+  }
+
   private renderViewports() {
     const size = this.renderer.getSize(_viewportSize);
     const w = size.x;
@@ -677,6 +661,11 @@ export class GameEngine {
     const p1RootWasVisible = this.ship1Model.root.visible;
     const p2RootWasVisible = this.ship2Model.root.visible;
     const setOccluders = (model: SpacecraftModel, visible: boolean) => {
+      // The switch bank alone consists of dozens of meshes. Show it
+      // only to the pilot actually sitting inside this capsule.
+      for (const child of model.root.children) {
+        if (child.userData.isCockpitInterior) child.visible = !visible;
+      }
       model.canopyGlass.visible = visible;
       model.cockpitOccluders.forEach((object) => {
         object.visible = visible && (object !== model.shieldBubble ||
@@ -690,6 +679,10 @@ export class GameEngine {
         this.camP1.updateProjectionMatrix();
       }
 
+      if (!inFlight) {
+        this.ship1Model.root.visible = false;
+        this.ship2Model.root.visible = false;
+      }
       const p1Cockpit = inFlight && this.ship1.cameraMode === 'cockpit';
       setOccluders(this.ship1Model, !p1Cockpit);
       // Do not render the other ship as a floating cockpit from the solo pilot's seat.
@@ -714,7 +707,7 @@ export class GameEngine {
     }
 
     // Player 1 viewport.
-    const p1Cockpit = inFlight && this.ship1.cameraMode === 'cockpit';
+    const p1Cockpit = this.ship1.cameraMode === 'cockpit';
     setOccluders(this.ship1Model, !p1Cockpit);
     this.renderer.setViewport(0, 0, halfW, h);
     this.renderer.setScissor(0, 0, halfW, h);
@@ -872,6 +865,7 @@ export class GameEngine {
     window.removeEventListener('resize', this.handleResize);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.input.detach();
+    soundManager.dispose();
     this.world.dispose();
     this.missions.dispose();
     this.ship1Model.dispose();

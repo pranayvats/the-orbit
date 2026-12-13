@@ -46,7 +46,7 @@ export function createOrbitalWorld(
   const sunTarget = new THREE.Object3D();
   sunTarget.position.copy(ISS_POSITION);
   scene.add(sunTarget);
-  const sunLight = new THREE.DirectionalLight(0xfff3df, 2.85);
+  const sunLight = new THREE.DirectionalLight(0xfff4e6, 3.25);
   sunLight.position.copy(sunDir).multiplyScalar(800).add(ISS_POSITION);
   sunLight.target = sunTarget;
   if (!isSoftwareGl) {
@@ -66,7 +66,7 @@ export function createOrbitalWorld(
   disposables.push(sunLight.shadow);
 
   // Subtle cool-blue Earthshine bounce from below + near-black space ambient
-  const hemiLight = new THREE.HemisphereLight(0x465777, 0x8ebfff, 0.64);
+  const hemiLight = new THREE.HemisphereLight(0x43557d, 0x85baff, 0.76);
   scene.add(hemiLight);
 
   // Distant crisp Solar Disc (realistic angular glare)
@@ -136,13 +136,13 @@ export function createOrbitalWorld(
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
   starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
   const starMat = new THREE.PointsMaterial({
-    size: 2.9,
+    size: 2.3,
     map: glowMap,
     depthWrite: false,
-    sizeAttenuation: true,
+    sizeAttenuation: false,
     vertexColors: true,
     transparent: true,
-    opacity: 0.76,
+    opacity: 0.66,
   });
   disposables.push(starGeo, starMat);
   const stars = new THREE.Points(starGeo, starMat);
@@ -170,7 +170,10 @@ export function createOrbitalWorld(
     cloudTex,
   );
 
-  const earthGeo = new THREE.SphereGeometry(EARTH_RADIUS, isSoftwareGl ? 48 : 96, isSoftwareGl ? 32 : 64);
+  // At least 96 meridians keep the independently rotating cloud shell
+  // above the surface, even between the vertices of a low-quality globe.
+  const segments = isSoftwareGl ? 96 : 144;
+  const earthGeo = new THREE.SphereGeometry(EARTH_RADIUS, segments, segments / 2);
   const earthMat = new THREE.MeshStandardMaterial({
     map: earthTex.albedoMap,
     roughnessMap: earthTex.roughnessMap,
@@ -213,7 +216,7 @@ export function createOrbitalWorld(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
          float ocean = smoothstep(0.012, 0.088, diffuseColor.b - max(diffuseColor.r, diffuseColor.g));
-         roughnessFactor = mix(roughnessFactor, mix(0.94, 0.31, ocean), uPhotographic);`,
+         roughnessFactor = mix(roughnessFactor, mix(0.94, 0.38, ocean), uPhotographic);`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -221,8 +224,13 @@ export function createOrbitalWorld(
          float sunDot = dot(normalize(vEarthWorldNormal), normalize(uSunDir));
          float nightMask = 1.0 - smoothstep(-0.16, 0.06, sunDot);
          vec3 nightSample = texture2D(uNightMap, vMapUv).rgb;
-         vec3 cityLight = mix(nightSample, nightSample * vec3(1.0, 0.72, 0.38), uPhotographic) * nightMask * 1.3;
-         float twilight = exp(-pow((sunDot + 0.055) * 14.0, 2.0));
+         vec3 cityLight = mix(nightSample, nightSample * vec3(1.0, 0.72, 0.38), uPhotographic) * nightMask * 0.94;
+         float dusk = (sunDot + 0.055) * 14.0;
+         float twilight = exp(-dusk * dusk);
+         float grazing = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
+         float haze = grazing * grazing * grazing;
+         totalEmissiveRadiance += haze * (vec3(0.064, 0.22, 0.52) * smoothstep(-0.2, 0.45, sunDot)
+             + vec3(0.42, 0.095, 0.014) * twilight);
          totalEmissiveRadiance += diffuseColor.rgb * vec3(0.14, 0.05, 0.019) * twilight;
          totalEmissiveRadiance += cityLight;
 `,
@@ -244,21 +252,39 @@ export function createOrbitalWorld(
   earthGroup.add(earthMesh);
 
   // Detailed Orbital Cloud Layer
-  const cloudGeo = new THREE.SphereGeometry(EARTH_RADIUS + 0.9, isSoftwareGl ? 32 : 64, isSoftwareGl ? 24 : 48);
+  const cloudGeo = new THREE.SphereGeometry(EARTH_RADIUS + 0.9, segments, segments / 2);
   const cloudMat = new THREE.MeshStandardMaterial({
     map: cloudTex,
     roughness: 0.92,
     metalness: 0.0,
     transparent: true,
-    opacity: 0.64,
+    opacity: 0.76,
     depthWrite: false,
   });
+  // Give high clouds finer filaments. Fade reflected light after sunset
+  // so the soft blue fill for nearby ships never lights the night side.
+  cloudMat.onBeforeCompile = shader => {
+    shader.uniforms.uDetail = surfaceDetail;
+    shader.uniforms.uSun = { value: sunDir };
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+      uniform float uDetail;
+      uniform vec3 uSun;`).replace('#include <opaque_fragment>', `
+      float incidence = dot(normal, mat3(viewMatrix) * uSun);
+      float daylight = smoothstep(-0.17, 0.32, incidence);
+      if (uDetail > 0.0) {
+        float wisps = texture2D(map, vMapUv * 6.0).a;
+        diffuseColor.a *= mix(1.0, 0.64 + wisps, uDetail);
+      }
+      diffuseColor.a *= mix(0.09, 1.0, daylight);
+      outgoingLight *= mix(vec3(1.0,0.48,0.23), vec3(1.0), daylight);
+      #include <opaque_fragment>`);
+  };
   disposables.push(cloudGeo, cloudMat);
   const cloudMesh = new THREE.Mesh(cloudGeo, cloudMat);
   earthGroup.add(cloudMesh);
 
   // Thin, Crisp Blue Rayleigh Atmospheric Limb (matches NASA orbital photography)
-  const atmosGeo = new THREE.SphereGeometry(EARTH_RADIUS + 4.2, isSoftwareGl ? 32 : 64, isSoftwareGl ? 24 : 48);
+  const atmosGeo = new THREE.SphereGeometry(EARTH_RADIUS + 4.2, segments, segments / 2);
   const atmosMat = new THREE.ShaderMaterial({
     uniforms: {
       sunDirection: { value: sunDir.clone() },
@@ -305,7 +331,7 @@ export function createOrbitalWorld(
   // 4. Recognisable International Space Station (ISS)
   const issGroup = buildRealisticISS(isSoftwareGl, maxAnisotropy, disposables);
   issGroup.position.copy(ISS_POSITION);
-  issGroup.rotation.set(0.14, 0.35, -0.06);
+  issGroup.rotation.set(0.14, 0.18, -0.12);
   scene.add(issGroup);
 
   // 5. Realistic Moving Space Debris (defunct upper-stage shells, MLI foil, rock fragments)
@@ -320,10 +346,13 @@ export function createOrbitalWorld(
     setGraphics(tier) {
       const quality = GRAPHICS_QUALITY[tier];
       sunHalo.visible = quality.glare;
-      surfaceDetail.value = tier === 'ultra' ? 1 : 0;
+      surfaceDetail.value = tier === 'ultra' ? 1 : tier === 'high' ? 0.5 : 0;
+      starMat.size = tier === 'low' ? 2.65 : 2.1;
+      sunHaloMat.opacity = tier === 'ultra' ? 0.58 : 0.38;
       atmosMat.uniforms.scatterDetail.value = tier === 'ultra' ? 1.32 : tier === 'low' ? 0 : 1;
       starGeo.setDrawRange(0, tier === 'low' ? Math.min(starCount, 900) : starCount);
       issGroup.traverse((object) => {
+        if (object.userData.ultra) object.visible = tier === 'ultra';
         if (object.userData.detail) object.visible = tier !== 'low';
       });
 
@@ -556,23 +585,35 @@ function buildRealisticISS(
   const betaGimbalGeo = new THREE.CylinderGeometry(0.55, 0.55, 1.3, 12);
   disposables.push(blanketGeo, mastGeo, betaGimbalGeo);
 
-  const sawXPositions = [-20.4, -15.6, 15.6, 20.4];
+  // Solar blankets, masts and joints share one draw per material in each view.
+  const sawXPositions = [-20.4, -14.8, 14.8, 20.4];
+  const blankets = new THREE.InstancedMesh(blanketGeo, solarMat, 16);
+  const masts = new THREE.InstancedMesh(mastGeo, trussMetalMat, 4);
+  const joints = new THREE.InstancedMesh(betaGimbalGeo, kaptonMat, 4);
+  const sparGeo = new THREE.BoxGeometry(2.37, 0.085, 0.055);
+  const spars = new THREE.InstancedMesh(sparGeo, kaptonMat, 16 * 9);
+  spars.userData.ultra = true;
+  blankets.castShadow = !isSoftwareGl;
+  disposables.push(blankets, masts, joints, spars, sparGeo);
+  iss.add(blankets, masts, joints, spars);
+  let panel = 0;
+  let mount = 0;
   for (const sx of sawXPositions) {
-    const gimbal = new THREE.Mesh(betaGimbalGeo, kaptonMat);
-    gimbal.position.set(sx, 0, 0);
-    iss.add(gimbal);
-
-    const mast = new THREE.Mesh(mastGeo, trussMetalMat);
-    mast.position.set(sx, 0, 0);
-    iss.add(mast);
-
-    // Split twin solar blankets (port/starboard of central mast, forward & aft)
+    const matrix = new THREE.Matrix4().makeTranslation(sx, 0, 0);
+    joints.setMatrixAt(mount, matrix);
+    masts.setMatrixAt(mount++, matrix);
     for (const zSign of [-1, 1]) {
       for (const bOffset of [-1.35, 1.35]) {
-        const blanket = new THREE.Mesh(blanketGeo, solarMat);
-        blanket.position.set(sx + bOffset, 0, zSign * 8.1);
-        blanket.rotation.z = 0.16;
-        iss.add(blanket);
+        const tilt = 0.24;
+        const x = sx + bOffset * Math.cos(tilt);
+        const y = bOffset * Math.sin(tilt);
+        matrix.makeRotationZ(tilt).setPosition(x, y, zSign * 8.1);
+        blankets.setMatrixAt(panel, matrix);
+        for (let seam = 0; seam <= 8; seam++) {
+          matrix.setPosition(x, y, zSign * (1.2 + 13.8 * seam / 8));
+          spars.setMatrixAt(panel * 9 + seam, matrix);
+        }
+        panel++;
       }
     }
   }
@@ -690,8 +731,10 @@ function buildRealisticDebris(
     group.scale.setScalar(scale);
 
     const orbitAngle = -1.1 + (i / count) * 2.2;
-    const orbitRadius = 256 + ((i * 19) % 42);
-    const orbitY = 254 + ((i * 23) % 44);
+    // A few slow fragments below the gates are reachable in a detour.
+    // The rest form a distant belt outside the playable corridor.
+    const orbitRadius = i < 10 ? 108 + (i * 19) % 60 : 256 + (i * 19) % 42;
+    const orbitY = i < 10 ? 241 + (i % 5) * 2 : 254 + (i * 23) % 44;
     const orbitSpeed = (i % 2 === 0 ? 1 : -1) * (0.018 + (i % 5) * 0.005);
 
     group.position.set(

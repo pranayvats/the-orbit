@@ -28,6 +28,26 @@ export function createSpacecraftModel(
     : buildOrionMpcmModel(isSoftwareGl, maxAnisotropy);
 }
 
+// Recessed thermal plate and radial fasteners seen from the chase camera.
+function servicePlate(root: THREE.Group, z: number, metal: THREE.Material, insulation: THREE.Material,
+  disposables: Array<{ dispose: () => void }>) {
+  const plateGeo = new THREE.CircleGeometry(1.29, 48);
+  const lipGeo = new THREE.TorusGeometry(1.29, 0.047, 6, 48);
+  const latchGeo = new THREE.BoxGeometry(0.16, 0.074, 0.065);
+  const plate = new THREE.Mesh(plateGeo, insulation);
+  const rim = new THREE.Mesh(lipGeo, metal);
+  const latches = new THREE.InstancedMesh(latchGeo, metal, 16);
+  const t = new THREE.Matrix4();
+  for (let i = 0; i < 16; i++) {
+    const a = i * Math.PI / 8;
+    latches.setMatrixAt(i, t.makeRotationZ(a).setPosition(Math.cos(a) * 1.16, Math.sin(a) * 1.16, 0.03));
+  }
+  plate.position.z = z;
+  plate.add(rim, latches);
+  root.add(plate);
+  disposables.push(plateGeo, lipGeo, latchGeo, latches);
+}
+
 function addCockpitInterior(
   root: THREE.Group,
   callsign: string,
@@ -73,7 +93,8 @@ function addCockpitInterior(
   const cockpitGroup = new THREE.Group();
   cockpitGroup.userData.isCockpitInterior = true;
   cockpitGroup.position.copy(mfdPos);
-  cockpitGroup.scale.set(0.88, 0.9, 0.96);
+  cockpitGroup.scale.set(0.84, 0.85, 0.96);
+  cockpitGroup.visible = false;
   root.add(cockpitGroup);
 
   // Angled Glare Shield & Console Backing
@@ -222,7 +243,9 @@ function buildCrewDragonModel(
   const exhaustMat = new THREE.MeshBasicMaterial({
     color: 0x7dd3fc,
     transparent: true,
-    opacity: 0.68,
+    opacity: 0.46,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
   });
   const navCyanMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
   const navGreenMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
@@ -293,6 +316,7 @@ function buildCrewDragonModel(
   trunk.position.set(0, 0, 1.65);
   trunk.castShadow = !isSoftwareGl;
   root.add(trunk);
+  servicePlate(root, 2.79, titaniumMat, darkCarbonMat, disposables);
 
   // Two opposing curved solar blankets hugging the Dragon trunk
   const solarTop = new THREE.Mesh(wrapSolarGeo, solarMat);
@@ -487,7 +511,9 @@ function buildOrionMpcmModel(
   const exhaustMat = new THREE.MeshBasicMaterial({
     color: 0xfdba74,
     transparent: true,
-    opacity: 0.68,
+    opacity: 0.46,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
   });
   const navGreenMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
   const navRedMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
@@ -553,6 +579,7 @@ function buildOrionMpcmModel(
   esm.position.set(0, 0, 1.25);
   esm.castShadow = !isSoftwareGl;
   root.add(esm);
+  servicePlate(root, esm.position.z + 1.09, titaniumMat, avcoatMat, disposables);
 
   for (const bz of [0.35, 1.25, 2.15]) {
     const band = new THREE.Mesh(esmBandGeo, titaniumMat);

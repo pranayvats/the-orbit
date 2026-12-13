@@ -67,3 +67,77 @@
   font: inherit;
   font-weight: 700;
 }
+
+.hangar {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  overflow-y: auto;
+  padding: clamp(16px, 3vh, 42px) 5vw;
+  background: linear-gradient(90deg, transparent 32%, #020915a6 49%, #030b18f7 65%),
+              linear-gradient(0deg, #010715c4, transparent 26%);
+}
+.station-key { position: absolute; left: 5vw; bottom: 8vh; border-left: 2px solid #91ddff; padding-left: 1rem }
+.station-key span, .event-name { font: 700 14px 'JetBrains Mono', monospace; letter-spacing: .16em; text-transform: uppercase; color: #89dbfd }
+.station-key strong { display: block; font-size: clamp(20px, 2vw, 36px); margin-top: .2rem }
+.launch-pad { width: min(46vw, 652px); margin: auto 0 auto auto; display: grid; gap: clamp(10px, 1.8vh, 25px) }
+.launch-pad h1 { font-size: clamp(50px, min(7vw, 11vh), 100px); font-weight: 900; line-height: 1; letter-spacing: .045em; margin: .15em 0 }
+.launch-pad h1 span { display: block; margin: .22em 0 .5em .08em; color: #94defe; font-size: .33em; letter-spacing: .44em }
+.credit { font-size: 14px; color: #cfdeee }
+.objective { font-size: clamp(15px, 1.3vw, 19px); text-wrap: balance; font-weight: 600 }
+.pilot-count { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem }
+.pilot-count button { display: flex; gap: 1rem; align-items: center; text-align: left; padding: .7em 1em; font-size: 18px; font-weight: 800; background: #0a1422dc; border: 1px solid #455266; border-radius: 12px }
+.pilot-count button[aria-pressed=true] { border-color: #62d3ff; background: #0b4262 }
+.pilot-count button:last-child[aria-pressed=true] { border-color: #ffc264; background: #55330d }
+.pilot-count small { display: block; font-size: .76em; font-weight: 500; color: #dfecff }
+[data-menu-scope] button { cursor: pointer }
+[data-menu-scope] :is(button,select,input):focus { outline: 3px solid white; outline-offset: 3px; box-shadow: 0 0 0 6px #137ac998 }
+[data-menu-scope] button:hover { filter: brightness(1.15) }
+.flight-panel { min-width: 0; display: flex; flex-direction: column; align-items: start; padding: 10px 1.3vw }
+.flight-panel.right { align-items: end }
+.instruments { width: min(100%, 32em); font-size: clamp(15px, 1.14vw, 19px); padding: .46em .84em; border-width: 1px; border-radius: 14px; background: linear-gradient(115deg, #061022fa, #0d1b30f2); box-shadow: 0 3px 16px #0005; pointer-events: auto }
+.pilot-strip, .destination, .readouts { display: flex; align-items: center; gap: .64em; line-height: 1.4 }
+.pilot-strip strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.14em }
+.pilot-strip small { color: #b1bfd2 }
+.pilot-strip button { display: flex; gap: .4em; align-items: center; white-space: nowrap; font-size: .84em; font-weight: 700; padding: .4em .6em; border-radius: 6px; background: #263752; cursor: pointer }
+.points { white-space: nowrap; margin-left: auto; color: #d6e6f8 }
+.points b { color: #82f7cc; font: 800 1.38em 'JetBrains Mono', monospace }
+.destination { border-top: 1px solid #a0c8e62c; margin: .38em 0 .25em; padding-top: .3em; font-size: 1.14em }
+.destination b { margin-left: auto; font-size: .78em; letter-spacing: .04em }
+.readouts { justify-content: space-between; font-size: .86em; color: #d1dfed }
+.readouts > span { display: flex; align-items: center; gap: .2em; white-space: nowrap }
+#flight-controls-dock { width: fit-content; max-width: 98%; }
+@media (max-width: 959px) {
+  .hangar { background: #01091799; padding: 12px }
+  .station-key { display: none }
+  .launch-pad { width: min(100%, 570px); margin: auto; padding: 1rem; background: #041020dc; border-radius: 16px }
+  .split .instruments { font-size: 13px }
+  .split .pilot-strip small, .split .readouts span:nth-child(2) { display: none }
+  .split .destination, .split .readouts { flex-wrap: wrap; gap: .35em }
+}
+@media (max-height: 640px) {
+  .launch-pad { gap: 8px }
+  .flight-panel { padding-top: 4px }
+  .instruments { font-size: 13px; padding: 4px 8px }
+  .mission-clock { padding: 2px 12px; margin-top: 3px }
+  .pilot-cue, .readouts { display: none }
+  #flight-controls-dock { font-size: 11px; padding: 2px }
+}
+@media (max-width: 600px) {
+  .pilot-count button { font-size: 16px; padding: 8px; gap: .25rem }
+  .pilot-count svg, .pilot-strip small { display: none }
+  .instruments { font-size: 12px; padding: 5px }
+  .readouts, .pilot-strip, .destination { flex-wrap: wrap; gap: .4em }
+  .split .readouts, .split .pilot-strip button span { display: none }
+  .split .pilot-strip strong { max-width: 45% }
+  .split .points { font-size: 11px }
+  .split .pilot-strip button { padding: 2px }
+  .pilot-cue { top: 62% }
+}
+
+.font-display, .event-name, .pilot-count button > span, .mission-clock > span:first-child {
+  text-transform: uppercase;
+}
+.pilot-count button > span { font-family: 'Orbitron', system-ui, sans-serif; letter-spacing: .035em; }
+.pilot-count small { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; text-transform:none; letter-spacing:normal; }

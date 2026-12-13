@@ -207,7 +207,7 @@ try {
   assert.match(await page.getByTestId('hud-p1').textContent(), /Orion/);
 
   // Switch into cockpit view partway through a complete circuit.
-  const soloFlight = fly(1, false);
+  const soloFlight = fly(2, false);
   await page.waitForFunction(() => window.orbitEngine.missions.state.ringsP1 >= 5, null, { timeout: 100_000 });
   await press(0, 'triangle');
   assert.equal(await page.getByTestId('p1-camera-mode').textContent(), 'Cockpit');
@@ -249,7 +249,7 @@ try {
   assert.match(await page.getByTestId('hud-p2').textContent(), /B\s*ORION-2/);
   await press(1, 'triangle');
   assert.equal(await page.getByTestId('p2-camera-mode').textContent(), 'Cockpit');
-  await fly(1, true);
+  await fly(2, true);
   await page.evaluate(() => { window.orbitClockOffset = 91_000; });
   await page.getByTestId('winner-announcement').waitFor();
   const results = await page.getByTestId('winner-announcement').textContent();

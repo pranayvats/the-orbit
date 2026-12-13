@@ -112,10 +112,10 @@ export function updateShipPhysics(
   // while retaining smooth damping so the ship remains easy to control.
   const targetPitchRate = -input.pitch * 2.35;
   const targetYawRate = -input.yaw * 2.5;
-  // Combine explicit roll buttons (L1/R1 or Q/E) with stronger natural turn banking.
-  const targetRollRate = -input.roll * 3.2 - input.yaw * 0.7;
+  // Yaw must not accumulate roll. Only bank on explicit L1/R1 or Q/E input.
+  const targetRollRate = -input.roll * 2.6;
 
-  const rotLambda = 11.5;
+  const rotLambda = 13;
   ship.pitchRate = THREE.MathUtils.damp(ship.pitchRate, targetPitchRate, rotLambda, dt);
   ship.yawRate = THREE.MathUtils.damp(ship.yawRate, targetYawRate, rotLambda, dt);
   ship.rollRate = THREE.MathUtils.damp(ship.rollRate, targetRollRate, rotLambda, dt);
@@ -131,7 +131,7 @@ export function updateShipPhysics(
   const cruiseFloor = 12;
 
   if (input.brake > 0.02) {
-    ship.speed -= input.brake * 38 * dt;
+    ship.speed -= input.brake * 44 * dt;
   } else if (input.throttle > 0.02) {
     ship.speed += input.throttle * 34 * dt;
   } else {
@@ -211,10 +211,10 @@ export function updatePlayerCamera(
   _lookEuler.set(ship.lookPitch * 0.85, ship.lookYaw * 1.35, 0, 'YXZ');
   _lookQuat.setFromEuler(_lookEuler);
 
-  _offsetVec.set(0, 2.85, 10.6).applyQuaternion(_lookQuat).applyQuaternion(ship.quaternion);
+  _offsetVec.set(0, 3.75, 12.4).applyQuaternion(_lookQuat).applyQuaternion(ship.quaternion);
   _desiredCamPos.copy(ship.position).add(_offsetVec);
 
-  _lookTarget.set(0, 0.5, -14).applyQuaternion(_lookQuat).applyQuaternion(ship.quaternion).add(ship.position);
+  _lookTarget.set(0, 0.55, -14).applyQuaternion(_lookQuat).applyQuaternion(ship.quaternion).add(ship.position);
   _upVec.set(0, 1, 0).applyQuaternion(ship.quaternion);
 
   _matLook.lookAt(_desiredCamPos, _lookTarget, _upVec);
@@ -225,8 +225,8 @@ export function updatePlayerCamera(
     ship.camQuat.copy(_targetCamQuat);
     ship.camInitialized = true;
   } else {
-    const posAlpha = 1 - Math.exp(-11 * dt);
-    const rotAlpha = 1 - Math.exp(-10 * dt);
+    const posAlpha = 1 - Math.exp(-14 * dt);
+    const rotAlpha = 1 - Math.exp(-13 * dt);
     ship.camPos.lerp(_desiredCamPos, posAlpha);
     ship.camQuat.slerp(_targetCamQuat, rotAlpha);
   }

@@ -20,7 +20,7 @@ class SoundManager {
   private volumePercent = 75; // Persists while game stays open (0..100)
 
   private ensureContext(): AudioContext | null {
-    if (typeof window === 'undefined') return null;
+    if (typeof window === 'undefined' || document.hidden) return null;
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext ||
@@ -133,6 +133,26 @@ class SoundManager {
     this.ensureContext();
   }
 
+  public setHidden(hidden: boolean) {
+    if (hidden) {
+      this.localPlayer?.pause();
+      void this.ctx?.suspend().catch(() => {});
+    } else {
+      void this.ctx?.resume().catch(() => {});
+      void this.localPlayer?.play().catch(() => {});
+    }
+  }
+
+  public dispose() {
+    this.localPlayer?.pause();
+    if (this.localURL) URL.revokeObjectURL(this.localURL);
+    this.localPlayer = this.localURL = null;
+    if (this.track === 'local') this.track = 'trail';
+    void this.ctx?.close().catch(() => {});
+    this.ctx = this.engineOsc = this.engineGain = this.masterGain = null;
+    this.musicGain = this.effectsBus = this.ringBus = this.engineBus = null;
+  }
+
   public updateEngineAndMusic(
     thrustIntensity: number, // 0..1 combined thrust/brake intensity
     isPlaying: boolean,
@@ -149,9 +169,12 @@ class SoundManager {
     const melody = this.track === 'pulse'
       ? [72, 76, 79, 83, 81, 79, 76, 74, 69, 72, 76, 79, 77, 76, 72, 71]
       : [72, 76, 79, 76, 74, 77, 81, 77, 69, 72, 76, 72, 71, 74, 79, 74];
-    const note = melody[this.beat % melody.length];
+    // Leave space at the end of a phrase and vary the next octave.
+    const phrase = Math.floor(this.beat / melody.length);
+    const note = melody[this.beat % melody.length] - (phrase % 2 ? 12 : 0);
+    if (this.beat % 8 === 7) { this.beat++; return; }
     const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
-    this.playTone(hz(note), 0.23, 'sine', isPlaying ? 0.065 : 0.04, 0, undefined, 'music');
+    this.playTone(hz(note), 0.43, 'sine', isPlaying ? 0.049 : 0.032, 0, undefined, 'music');
     if (this.beat % 4 === 0) this.playTone(hz(note - 24), 0.8, 'triangle', 0.046, 0, undefined, 'music');
     this.beat++;
   }
@@ -206,7 +229,8 @@ class SoundManager {
 
   public playRingPass() {
     [659.25, 783.99, 1046.5].forEach((note, index) => {
-      this.playTone(note, 0.21, 'triangle', 0.085, index * 0.062, undefined, 'ring');
+      this.playTone(note, 0.26 + index * 0.08, 'sine', 0.125, index * 0.07, undefined, 'ring');
+      this.playTone(note * 2, 0.15, 'sine', 0.025, index * 0.07, undefined, 'ring');
     });
   }
 

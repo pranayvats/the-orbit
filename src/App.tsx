@@ -185,78 +185,32 @@ export default function App() {
 
       {/* Main Menu with Player-Count Selection */}
       {hud?.mode === 'menu' && !setup && !contextLost && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center overflow-y-auto bg-gradient-to-l from-slate-950/75 via-slate-950/30 to-slate-950/10 p-3 sm:p-6 lg:items-end">
-          <div data-menu-scope="main" className="my-auto w-full max-w-2xl rounded-2xl border border-sky-300/25 bg-slate-950/95 p-4 shadow-2xl sm:p-7">
-            <div className="border-b border-slate-800 pb-4">
-              <p className="text-xs font-semibold tracking-widest text-sky-300 sm:text-sm">
-                Mad about Technology
-              </p>
-              <h1 className="font-display mt-2 text-3xl font-extrabold tracking-tight text-white sm:text-5xl">
-                ORBIT: ISS RESCUE
-              </h1>
-              <p className="mt-2 text-sm font-semibold text-sky-200">
-                Made by Pranay Vats · 8th Grade (C)
-              </p>
-              <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-slate-300">
-                Pilot Crew Dragon (DRAGON-1) and NASA Orion (ORION-2) in orbit around Earth and the International Space Station.
-              </p>
-            </div>
-
-            {/* Player Count Selection */}
-            <div className="mt-6">
-              <p className="mb-2.5 text-center text-xs font-semibold tracking-wider text-slate-400">
-                CHOOSE PLAYERS
-              </p>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <button
-                  data-testid="select-1p-btn"
-                    onClick={() => handleSelectPlayers(1)}
-                  className={`flex items-center gap-4 rounded-2xl border-2 p-4 text-left transition ${
-                    selectedPlayers === 1
-                      ? 'border-sky-400 bg-sky-500/15 shadow-lg'
-                      : 'border-slate-700 bg-slate-950/60 hover:border-slate-500'
-                  }`}
-                >
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-500/20 text-sky-300">
-                    <User className="h-6 w-6" />
-                  </div>
-                  <div>
-                    <div className="font-display text-base font-bold text-white">
-                      1 Player · Solo
-                    </div>
-                    <div className="text-xs text-slate-300">
-                      Full screen · Crew Dragon (DRAGON-1)
-                    </div>
-                  </div>
-                </button>
-
-                <button
-                  data-testid="select-2p-btn"
-                    onClick={() => handleSelectPlayers(2)}
-                  className={`flex items-center gap-4 rounded-2xl border-2 p-4 text-left transition ${
-                    selectedPlayers === 2
-                      ? 'border-amber-400 bg-amber-500/15 shadow-lg'
-                      : 'border-slate-700 bg-slate-950/60 hover:border-slate-500'
-                  }`}
-                >
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-300">
-                    <Users className="h-6 w-6" />
-                  </div>
-                  <div>
-                    <div className="font-display text-base font-bold text-white">
-                      2 Players · Split-Screen
-                    </div>
-                    <div className="text-xs text-slate-300">
-                      Side-by-side · DRAGON-1 vs ORION-2
-                    </div>
-                  </div>
-                </button>
-              </div>
+        <div className="hangar">
+          <div className="station-key" aria-hidden="true">
+            <span>01 &nbsp; / &nbsp; LOW EARTH ORBIT</span>
+            <strong>International Space Station</strong>
+          </div>
+          <div data-menu-scope="main" className="launch-pad">
+            <header>
+              <p className="event-name">Mad About Technology</p>
+              <h1 className="font-display">ORBIT<span>ISS RESCUE</span></h1>
+              <p className="credit">Made by Pranay Vats · 8th Grade (C)</p>
+            </header>
+            <p className="objective">Fly through glowing rings. Rescue satellites. Beat the clock.</p>
+            <div className="pilot-count">
+              <button data-testid="select-1p-btn" aria-pressed={selectedPlayers === 1}
+                onClick={() => handleSelectPlayers(1)}>
+                <User /> <span>1 Player<small>Solo · Crew Dragon</small></span>
+              </button>
+              <button data-testid="select-2p-btn" aria-pressed={selectedPlayers === 2}
+                onClick={() => handleSelectPlayers(2)}>
+                <Users /> <span>2 Players<small>Split screen · vs Orion</small></span>
+              </button>
             </div>
 
             {/* Live Controller Status */}
             <div
-              className={`mt-5 grid grid-cols-1 gap-3 ${
+              className={`grid grid-cols-1 gap-3 ${
                 selectedPlayers === 2 ? 'sm:grid-cols-2' : ''
               }`}
             >
@@ -270,7 +224,7 @@ export default function App() {
               <div
                 role="alert"
                 data-testid="missing-controller-warning"
-                className="mt-4 flex items-center gap-3 rounded-xl border border-amber-500/50 bg-amber-950/75 px-4 py-3 text-sm text-amber-200"
+                className="flex items-center gap-3 rounded-xl border border-amber-500/50 bg-amber-950/75 px-4 py-1.5 text-sm text-amber-200"
               >
                 <AlertTriangle className="h-5 w-5 shrink-0 text-amber-400" />
                 <span>{hud.controllerWarning}</span>
@@ -278,7 +232,7 @@ export default function App() {
             )}
 
             {/* Big Friendly Mode Buttons */}
-            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <button
                 data-menu-default data-testid="start-mission-btn"
                 onClick={() => setSetup('mission')}
@@ -286,8 +240,8 @@ export default function App() {
               >
                 <Trophy className="h-6 w-6 shrink-0" />
                 <span>
-                  <span className="block font-display text-sm font-bold">Play · Rescue Match</span>
-                  <span className="block text-xs font-semibold">{MATCH_DURATION_SECONDS} seconds · Score points</span>
+                  <span className="block font-display text-sm font-bold">Rescue match</span>
+                  <span className="block text-xs font-semibold">{MATCH_DURATION_SECONDS} seconds · Play now</span>
                 </span>
               </button>
 
@@ -299,13 +253,13 @@ export default function App() {
                 <Rocket className="h-6 w-6 shrink-0 text-sky-300" />
                 <span>
                   <span className="block font-display text-sm font-bold">Flight Test</span>
-                  <span className="block text-xs text-slate-300">Practise steering and braking</span>
+                  <span className="block text-xs text-slate-300">Practise without a timer</span>
                 </span>
               </button>
             </div>
 
-            <p className="mt-4 text-xs text-slate-400">D-pad / Left stick · Cross select · Left / Right change graphics</p>
-            <label className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/75 px-3 py-2 text-sm text-slate-200">
+            
+            <label className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/75 px-3 py-2 text-sm text-slate-200">
               <span>Graphics quality</span>
               <select
                 value={graphicsPreset}
@@ -313,13 +267,12 @@ export default function App() {
                 className="rounded-md border border-slate-600 bg-slate-950 px-3 py-1.5 capitalize"
               >
                 {GRAPHICS_PRESETS.map((preset) => (
-                  <option key={preset} value={preset}>{preset === 'ultra' ? 'Super Realistic' : preset}</option>
+                  <option key={preset} value={preset}>{preset === 'ultra' ? 'Ultra · Cinematic' : preset}</option>
                 ))}
               </select>
             </label>
-            <p className="mt-4 text-sm text-slate-300">
-              Slow down with <kbd className="control-key">L2</kbd> on a controller or{' '}
-              <kbd className="control-key">S</kbd> on the keyboard.
+            <p className="text-sm text-slate-300">
+              D-pad move &nbsp; · &nbsp; ✕ select &nbsp; · &nbsp; ◯ back &nbsp; · &nbsp; L2 or S brake
             </p>
           </div>
         </div>
@@ -344,9 +297,9 @@ export default function App() {
       {hud && (hud.mode === 'flight-test' || hud.mode === 'mission') && (
         <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between">
           {hud.launchRemaining > 0 && !hud.paused && (
-            <div data-testid="launch-countdown" className="absolute inset-0 grid place-items-center">
+            <div data-testid="launch-countdown" className="absolute inset-0 z-10 grid place-items-center">
               <div className="rounded-3xl border border-sky-400/60 bg-slate-950/90 px-10 py-5 text-center">
-                <p className="font-display text-xl font-bold text-sky-100">You fly forward on your own!</p>
+                <p className="font-display text-xl font-bold text-sky-100">You fly forward automatically. Aim for the diamond!</p>
                 <span className="font-mono-hud text-6xl font-bold text-white">{Math.ceil(hud.launchRemaining)}</span>
               </div>
             </div>
@@ -361,7 +314,7 @@ export default function App() {
 
           <div>
             {/* Center Shared Timer & Quick Actions */}
-            <div className="pointer-events-auto mx-auto mt-2 flex w-fit max-w-[95%] flex-wrap items-center justify-center gap-3 rounded-xl border border-sky-300/40 bg-slate-950/95 px-4 py-2 shadow-lg">
+            <div className="mission-clock pointer-events-auto mx-auto mt-2 flex w-fit max-w-[95%] flex-wrap items-center justify-center gap-3 rounded-xl border border-sky-300/40 bg-slate-950/95 px-4 py-2 shadow-lg">
               <span className="text-sm font-bold text-sky-100">
                 {hud.mode === 'mission' ? 'RESCUE MATCH' : 'FLIGHT TEST'}
               </span>
@@ -456,8 +409,8 @@ export default function App() {
 
           {hud.mode === 'mission' && (
             <div className={`pointer-events-none absolute inset-0 grid ${isSinglePlayer ? 'grid-cols-1' : 'grid-cols-2'}`}>
-              <OffscreenWaypoint learning={hud.timeRemaining > 75 && hud.launchRemaining <= 0} player={hud.p1} />
-              {!isSinglePlayer && <OffscreenWaypoint learning={hud.timeRemaining > 75 && hud.launchRemaining <= 0} player={hud.p2} />}
+              <OffscreenWaypoint split={!isSinglePlayer} learning={hud.timeRemaining > 75 && hud.launchRemaining <= 0} player={hud.p1} />
+              {!isSinglePlayer && <OffscreenWaypoint split={!isSinglePlayer} learning={hud.timeRemaining > 75 && hud.launchRemaining <= 0} player={hud.p2} />}
             </div>
           )}
 
@@ -787,7 +740,7 @@ function ControllerCard({
   accentClass: string;
 }) {
   return (
-    <div className={`rounded-2xl border ${accentClass} bg-slate-950/75 p-4`}>
+    <div className={`rounded-lg border-l-2 ${accentClass} bg-slate-950/60 px-3 py-1.5`}>
       <div className="flex items-center justify-between">
         <span className="font-display text-sm font-bold text-white">
           {player.name} · {player.callsign}
@@ -798,7 +751,7 @@ function ControllerCard({
           <Keyboard className="h-5 w-5 text-slate-400" />
         )}
       </div>
-      <p className="mt-1.5 text-xs text-slate-300">{player.controller.label}</p>
+      <p className="text-sm text-slate-300">{player.controller.label}</p>
     </div>
   );
 }
@@ -855,18 +808,26 @@ function QuickControls({ player }: { player: PlayerState }) {
   );
 }
 
-function OffscreenWaypoint({ player, learning }: { player: PlayerState; learning: boolean }) {
+// Directions arrive in viewport-normalised coordinates. Project them back
+// to pixels before rotating either glyph, especially in a narrow split view.
+function bearing(player: PlayerState, split: boolean) {
+  const [x, y] = player.nextRingDir;
+  const aspect = window.innerWidth / ((split ? 2 : 1) * window.innerHeight);
+  return Math.atan2(x * aspect, y) * 180 / Math.PI;
+}
+
+function OffscreenWaypoint({ player, learning, split }: { player: PlayerState; learning: boolean; split: boolean }) {
   const [x, y] = player.nextRingDir;
   const offset = Math.max(Math.abs(x), Math.abs(y));
   const directionX = offset < 0.001 ? 1 : x / offset;
   const directionY = offset < 0.001 ? 0 : y / offset;
-  const rotation = Math.atan2(directionX, directionY) * 180 / Math.PI;
+  const rotation = bearing(player, split);
 
   return (
     <div className="relative">
-      {learning && (
-        <div className="absolute left-1/2 top-[72%] w-max max-w-[94%] -translate-x-1/2 rounded-xl bg-slate-950/95 px-3 py-1 text-center text-sm font-bold shadow-lg lg:text-xl">
-          {player.nextRingOutside ? 'Follow the arrow' : 'Steer toward the glowing ring'}
+      {learning && player.ringsPassed < 1 && player.cameraMode !== 'cockpit' && (
+        <div className="pilot-cue absolute left-1/2 top-[75%] w-max max-w-[94%] -translate-x-1/2 rounded-xl bg-slate-950/95 px-3 py-1 text-center text-sm font-bold shadow-lg lg:text-xl">
+          {player.nextRingOutside ? 'Follow the arrow' : 'Aim for the diamond'}
           <div style={{ color: player.accentColor }}>
             {player.controller.connected ? 'Move the left stick gently' : player.id === 1 ? 'A ←   D →   W ↑   F ↓' : 'Use the arrow keys'}
           </div>
@@ -909,8 +870,7 @@ function PlayerHudPanel({
   const isP1 = player.id === 1;
   const accentText = isP1 ? 'text-sky-400' : 'text-amber-400';
   const borderCol = isP1 ? 'border-sky-500/40' : 'border-amber-500/40';
-  const arrowAngle =
-    Math.atan2(player.nextRingDir[0], player.nextRingDir[1]) * (180 / Math.PI) + 45;
+  const arrowAngle = bearing(player, !singlePlayer) - 45;
   const [targetX, targetY] = player.nextRingDir;
   const guidance = player.nextRingBehind
     ? 'TURN AROUND'
@@ -923,101 +883,37 @@ function PlayerHudPanel({
   return (
     <div
       data-testid={`hud-p${player.id}`}
-      className={`flex flex-col p-3 ${
-        singlePlayer
-          ? 'items-start'
-          : side === 'left'
-            ? 'items-start'
-            : 'items-end'
-      }`}
+      className={`flight-panel ${side} ${singlePlayer ? 'solo' : 'split'}`}
     >
-      <div
-        className={`pointer-events-auto flex flex-wrap items-center gap-3 rounded-xl border ${borderCol} bg-slate-900/90 px-3.5 py-2 shadow-lg`}
-      >
-        <div className="flex items-center gap-2">
-          <span className={`font-display text-sm font-bold ${accentText}`}>
-            {player.name}
-          </span>
-          <span className="text-xs text-slate-400">{player.callsign}</span>
+      <div className={`instruments ${borderCol}`}>
+        <div className="pilot-strip">
+          <strong className={accentText}>{player.name}</strong>
+          <small>{player.callsign}</small>
+          <span className="points">Score <b data-testid={`p${player.id}-score`}>{player.score}</b></span>
+          <button data-testid={`p${player.id}-camera-btn`} onClick={onToggleCamera}>
+            <Camera size={16} />
+            <span data-testid={`p${player.id}-camera-mode`}>{player.cameraMode === 'cockpit' ? 'Cockpit' : '3rd Person'}</span>
+          </button>
         </div>
-
-        <span className="text-slate-600" aria-hidden="true">|</span>
-
-        <div className="flex items-baseline gap-1">
-          <span className="text-xs text-slate-400">Speed</span>
-          <span
-            data-testid={`p${player.id}-speed`}
-            className="font-mono-hud text-sm font-bold text-white"
-          >
-            {player.speed}
-          </span>
-          <span className="text-[11px] text-slate-400">m/s</span>
-        </div>
-
-        <div className="flex items-baseline gap-1">
-          <span className="text-xs text-slate-400">Alt</span>
-          <span className="font-mono-hud text-sm font-bold text-slate-200">
-            {player.altitude}
-          </span>
-          <span className="text-[11px] text-slate-400">km</span>
-        </div>
-
-        <div className="flex items-baseline gap-1">
-          <span className="text-xs text-slate-400">Score</span>
-          <span
-            data-testid={`p${player.id}-score`}
-            className="font-mono-hud text-base font-bold text-emerald-300"
-          >
-            {player.score}
-          </span>
-        </div>
-
-        <button
-          data-testid={`p${player.id}-camera-btn`}
-          onClick={onToggleCamera}
-          className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-700"
-        >
-          <Camera className="h-3.5 w-3.5" />
-          <span data-testid={`p${player.id}-camera-mode`}>
-            {player.cameraMode === 'cockpit' ? 'Cockpit' : '3rd Person'}
-          </span>
-        </button>
-
-        <div className="flex items-center gap-1.5 text-xs">
-          {player.controller.connected ? (
-            <Gamepad2 className="h-3.5 w-3.5 text-emerald-400" />
-          ) : (
-            <Keyboard className="h-3.5 w-3.5 text-amber-400" />
-          )}
-          <span
-            data-testid={`p${player.id}-controller-status`}
-            className={
-              player.controller.connected ? 'text-emerald-300' : 'text-amber-300'
-            }
-          >
-            {player.controller.label}
-          </span>
-        </div>
-      </div>
-
-      <div className={`mt-1.5 max-w-full rounded-lg border ${borderCol} bg-slate-950/95 px-3 py-2 text-xs shadow-md`}>
-        <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 font-bold ${accentText}`}>
-          <Navigation
-            aria-hidden="true"
-            className="h-4 w-4 shrink-0"
-            style={{ transform: `rotate(${arrowAngle}deg)` }}
-          />
-          <span>{isMission ? player.nextRingName : 'ISS'}</span>
+        <div className={`destination ${accentText}`}>
+          <Navigation size={19} style={{ transform: `rotate(${arrowAngle}deg)` }} />
+          <strong>{isMission ? player.nextRingName : 'ISS'}</strong>
           <span className="font-mono-hud text-white">{player.nextRingDistance} m</span>
-          <span className="text-slate-300">{guidance}</span>
+          <b>{guidance}</b>
         </div>
-        {isMission && (
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 pl-6 text-slate-300">
-            <span className="flex items-center gap-1"><Flag className="h-3 w-3" aria-hidden="true" /> Rings {player.ringsPassed}</span>
+        <div className="readouts">
+          <span><strong data-testid={`p${player.id}-speed`}>{player.speed}</strong> m/s</span>
+          <span>{player.altitude} km</span>
+          {isMission && <>
+            <span><Flag size={12} /> Rings {player.ringsPassed}</span>
             <span>Targets {player.capsulesCollected}</span>
             <span>Rescues {player.satellitesRescued}</span>
-          </div>
-        )}
+          </>}
+          <span title={player.controller.label} className={player.controller.connected ? 'text-emerald-300' : 'text-amber-300'}>
+            {player.controller.connected ? <Gamepad2 size={17} /> : <Keyboard size={17} />}
+            <span className="sr-only" data-testid={`p${player.id}-controller-status`}>{player.controller.label}</span>
+          </span>
+        </div>
       </div>
 
       {player.rescuingProgress > 0 && (
@@ -1038,7 +934,7 @@ function PlayerHudPanel({
       )}
 
       {eventText && (
-        <div className="mt-2 rounded-lg border border-slate-700 bg-slate-900/90 px-3 py-1 text-xs font-semibold text-white shadow">
+        <div className="flight-event mt-1 rounded-lg border border-slate-700 bg-slate-950/95 px-3 py-1 text-sm font-semibold text-white shadow">
           {eventText}
         </div>
       )}

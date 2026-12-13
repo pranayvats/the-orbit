@@ -7,15 +7,32 @@ export interface FestivalScore {
   score: number;
 }
 
+async function request(url: string, options: RequestInit) {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (options.signal?.aborted) cancel();
+  options.signal?.addEventListener('abort', cancel, { once: true });
+  const deadline = setTimeout(cancel, 7500);
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    if (!response.ok) throw new Error('Score service unavailable');
+    if (options.method === 'POST') return [];
+    const rows: unknown = await response.json();
+    if (!Array.isArray(rows)) throw new Error('Invalid leaderboard');
+    return rows.filter(row => typeof row?.nickname === 'string' && Number.isFinite(row.score));
+  } finally {
+    clearTimeout(deadline);
+    options.signal?.removeEventListener('abort', cancel);
+  }
+}
+
 export async function getFestivalScores(mode: FestivalMode, signal: AbortSignal): Promise<FestivalScore[]> {
   const url = `${endpoint}?select=nickname,score&mode=eq.${mode}&order=score.desc,posted_at.asc&limit=3`;
-  const response = await fetch(url, { headers: { apikey: apiKey }, signal });
-  if (!response.ok) throw new Error('Could not load scores');
-  return response.json();
+  return request(url, { headers: { apikey: apiKey }, signal });
 }
 
 export async function postFestivalScore(match: string, seat: 1 | 2, mode: FestivalMode, entry: FestivalScore) {
-  const response = await fetch(`${endpoint}?on_conflict=match_id,seat`, {
+  await request(`${endpoint}?on_conflict=match_id,seat`, {
     method: 'POST',
     headers: {
       apikey: apiKey,
@@ -24,7 +41,6 @@ export async function postFestivalScore(match: string, seat: 1 | 2, mode: Festiv
     },
     body: JSON.stringify({ match_id: match, seat, mode, ...entry }),
   });
-  if (!response.ok) throw new Error('Could not post score');
 }
 
 export function newMatchId() {
