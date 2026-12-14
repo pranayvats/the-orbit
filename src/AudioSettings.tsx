@@ -7,13 +7,16 @@ const levels = Array.from({ length: 21 }, (_, index) => index * 5);
 const buttonStyle = 'rounded-xl border border-slate-600 bg-slate-800 px-3 py-2.5 font-semibold text-slate-100 hover:bg-slate-700';
 const selectStyle = 'rounded-lg border border-slate-500 bg-slate-950 px-2 py-1.5 text-slate-100';
 
-export function AudioSettings({ onBack }: { onBack: () => void }) {
+export function AudioSettings({ onBack, videoId, setVideoId }: {
+  onBack: () => void;
+  videoId: string | null;
+  setVideoId: (id: string | null) => void;
+}) {
   const [settings, setSettings] = useState(() => soundManager.getSettings());
   const [localLabel, setLocalLabel] = useState('');
   const [song, setSong] = useState('');
   const [results, setResults] = useState<SongResult[]>([]);
   const [searching, setSearching] = useState(false);
-  const [videoId, setVideoId] = useState<string | null>(null);
   const [videoError, setVideoError] = useState('');
   const audioInput = useRef<HTMLInputElement>(null);
 
@@ -93,21 +96,8 @@ export function AudioSettings({ onBack }: { onBack: () => void }) {
             </ul>
           )}
           {videoError && <p role="alert" className="text-sm text-amber-200">{videoError}</p>}
-          {videoId && (
-            <>
-              <iframe key={videoId} title="YouTube song player"
-                src={`https://www.youtube-nocookie.com/embed/${videoId}?playsinline=1&autoplay=1`}
-                className="aspect-video min-h-[200px] w-full rounded-lg bg-black"
-                allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-                allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
-              <div className="flex flex-wrap items-center gap-3">
-                <button type="button" className={buttonStyle} onClick={() => setVideoId(null)}>Close player</button>
-                <a className="text-sky-200 underline" href={`https://www.youtube.com/watch?v=${videoId}`}
-                  target="_blank" rel="noopener noreferrer">Open on YouTube</a>
-              </div>
-            </>
-          )}
-          <p className="text-xs text-slate-300">Choose a result to load the player. If playback does not start, press Play in the video. Closing this menu stops the song.</p>
+          {videoId && <button type="button" className={buttonStyle} onClick={() => setVideoId(null)}>Stop music</button>}
+          <p className="text-xs text-slate-300">The player stays visible while you fly. If playback does not start, press Play in the player.</p>
         </section>
         {localLabel && <p role="status" className="text-sm text-slate-200">{localLabel}</p>}
         {([
