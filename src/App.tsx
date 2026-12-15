@@ -51,6 +51,7 @@ export default function App() {
   const [setup, setSetup] = useState<'mission' | 'flight-test' | null>(null);
   const [editor, setEditor] = useState<0 | 1 | null>(null);
   const [names, setNames] = useState<[string, string]>(['', '']);
+  const [videoId, setVideoId] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const sharedMenuAwake = useRef(false);
   const namesRef = useRef({ setup, editor, selectedPlayers });
@@ -155,6 +156,20 @@ export default function App() {
 
   return (
     <div ref={rootRef} className="relative w-screen h-dvh overflow-hidden bg-slate-950 text-white">
+      {videoId && (
+        <aside aria-label="Now playing" className="absolute bottom-3 right-3 z-[70] w-[min(18rem,calc(100%_-_1.5rem))] rounded-xl border border-slate-600 bg-slate-950 p-2 shadow-xl">
+          <div className="mb-1 flex items-center justify-between gap-2 text-xs">
+            <span>Now playing</span>
+            <button type="button" className="rounded bg-slate-800 px-2 py-1 hover:bg-slate-700"
+              onClick={() => setVideoId(null)}>Stop music</button>
+          </div>
+          <iframe key={videoId} title="YouTube song player"
+            src={`https://www.youtube-nocookie.com/embed/${videoId}?playsinline=1&autoplay=1`}
+            className="h-[200px] w-full rounded-md bg-black"
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+        </aside>
+      )}
       {/* Dedicated Three.js Full-Screen / Split-Screen WebGL Viewport */}
       <div
         ref={mountRef}
@@ -588,7 +603,7 @@ export default function App() {
               </div>
             )}
 
-            {pauseSubView === 'audio' && <AudioSettings onBack={() => setPauseSubView('main')} />}
+            {pauseSubView === 'audio' && <AudioSettings videoId={videoId} setVideoId={setVideoId} onBack={() => setPauseSubView('main')} />}
 
             {pauseSubView === 'controls' && (
               <div data-testid="pause-controls-view">
