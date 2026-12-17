@@ -167,7 +167,8 @@ export default function App() {
             src={`https://www.youtube-nocookie.com/embed/${videoId}?playsinline=1&autoplay=1`}
             className="h-[200px] w-full rounded-md bg-black"
             allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-            allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+            allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin"
+            sandbox="allow-scripts allow-same-origin allow-presentation" />
         </aside>
       )}
       {/* Dedicated Three.js Full-Screen / Split-Screen WebGL Viewport */}
