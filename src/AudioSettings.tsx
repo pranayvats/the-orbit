@@ -33,15 +33,24 @@ export function AudioSettings({ onBack, videoId, setVideoId }: {
     setSearching(true);
     setVideoError('');
     setResults([]);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10000);
     try {
-      const response = await fetch(`/api/music-search?q=${encodeURIComponent(query)}`);
+      const response = await fetch(`/api/music-search?q=${encodeURIComponent(query)}`, {
+        signal: controller.signal,
+      });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Search is unavailable right now.');
       setResults(data.results);
       if (!data.results.length) setVideoError('No playable matches. Try adding the artist name.');
     } catch (error) {
-      setVideoError(error instanceof Error && !(error instanceof SyntaxError) ? error.message : 'Song search is unavailable right now.');
+      setVideoError(error instanceof DOMException && error.name === 'AbortError'
+        ? 'Song search timed out. Try again.'
+        : error instanceof Error && !(error instanceof SyntaxError)
+          ? error.message
+          : 'Song search is unavailable right now.');
     } finally {
+      window.clearTimeout(timeout);
       setSearching(false);
     }
   }
