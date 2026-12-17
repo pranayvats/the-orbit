@@ -13,7 +13,9 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
 const errors = [];
+const posts = [];
 await page.route('https://qmszdgytrkdysjoneshs.supabase.co/**', async (route) => {
+  if (route.request().method() === 'POST') posts.push(route.request().postDataJSON());
   await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
 });
 page.on('pageerror', (error) => errors.push(error.message));
@@ -237,6 +239,12 @@ try {
 
   await select('select-2p-btn');
   await select('start-mission-btn');
+  assert(await page.getByTestId('launch-match').isDisabled());
+  await select('edit-pilot-1');
+  await press(0, 'cross');
+  await focusByPad(page.getByRole('button', { name: 'Save name' }));
+  await press(0, 'cross');
+  assert(await page.getByTestId('launch-match').isDisabled());
   await press(1, 'cross');
   await page.getByRole('heading', { name: 'Player 2 name' }).waitFor();
   await press(1, 'right');
@@ -253,20 +261,26 @@ try {
   await page.evaluate(() => { window.orbitClockOffset = 91_000; });
   await page.getByTestId('winner-announcement').waitFor();
   const results = await page.getByTestId('winner-announcement').textContent();
-  const posting = page.waitForRequest((request) => request.method() === 'POST' && request.url().includes('orbit_festival_scores'));
-  await focusByPad(page.getByRole('button', { name: /Post P1 score/ }));
-  await press(0, 'cross');
-  const posted = (await posting).postDataJSON();
-  assert.match(posted.nickname, /^[A-Za-z]+-[0-9A-F]{4}$/);
-  assert.equal(posted.mode, 'split');
-  assert(posted.score > 0);
+  await page.getByRole('status').filter({hasText:'posted.'}).waitFor();
+  assert.deepEqual(posts.map(p => [p.seat, p.nickname]).sort(), [[1,'A'], [2,'B']]);
+  assert(posts.every(p => p.mode === 'split' && p.score > 0 && p.match_id === posts[0].match_id));
   assert.match(results, /A · DRAGON-1/);
   assert.match(results, /B · ORION-2/);
   const winner = await page.evaluate(() => window.orbitEngine.winner);
   const expectedHeadline = winner === 1 ? 'A wins!' : winner === 2 ? 'B wins!' : 'A and B tie!';
   assert.equal(await page.getByTestId('winner-announcement').getByRole('heading', { level: 2 }).textContent(), expectedHeadline);
   await select('quick-rematch');
-  assert.match(await page.getByTestId('hud-p2').textContent(), /B\s*ORION-2/);
+  await page.getByTestId('launch-match').waitFor();
+  assert(await page.getByTestId('launch-match').isDisabled());
+  for (const slot of [0, 1]) {
+    assert.match(await page.getByTestId('edit-pilot-' + (slot + 1)).textContent(), /Add name/);
+    await select('edit-pilot-' + (slot + 1));
+    await press(slot, 'cross');
+    await focusByPad(page.getByRole('button', { name: 'Save name' }), slot);
+    await press(slot, 'cross');
+  }
+  await select('launch-match');
+  await page.getByTestId('hud-p2').waitFor();
   assert.equal(await page.getByTestId('p2-score').textContent(), '0');
 
   await page.evaluate(() => { window.orbitPads[1].connected = false; });
