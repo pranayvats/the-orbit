@@ -31,7 +31,7 @@ async function run() {
       });
     });
 
-    await page.goto('http://127.0.0.1:3000', { waitUntil: 'networkidle' });
+    await page.goto(process.env.ORBIT_URL || 'http://127.0.0.1:3000', { waitUntil: 'networkidle' });
 
     // -------------------------------------------------------------------------
     // PART A: SINGLE-PLAYER FULL-SCREEN MODE (No Player 2 HUD, No Split-Screen)
@@ -42,7 +42,16 @@ async function run() {
       0,
       '1P menu must NOT show missing 2nd controller warning',
     );
+    async function enterPilot(seat, name) {
+      await page.getByTestId('edit-pilot-' + seat).click();
+      const input = page.getByLabel('Pilot name');
+      assert.equal(await input.inputValue(), '');
+      await input.fill(name);
+      await page.getByRole('button', {name:'Save name'}).click();
+    }
     await page.getByTestId('start-mission-btn').click();
+    assert(await page.getByTestId('launch-match').isDisabled());
+    await enterPilot(1, 'Solo');
     await page.getByTestId('launch-match').click();
     await page.waitForSelector('[data-testid="hud-p1"]');
 
@@ -174,6 +183,10 @@ async function run() {
     // PART C: 90-SECOND RESCUE MATCH, OPTIONS PAUSE (P1 & P2), VOLUME, & RESTART
     // -------------------------------------------------------------------------
     await page.getByTestId('switch-to-mission-btn').click();
+    await enterPilot(1, 'Blue');
+    assert(await page.getByTestId('launch-match').isDisabled());
+    await enterPilot(2, 'Gold');
+    await page.getByTestId('launch-match').click();
     await page.waitForFunction(() => {
       const t = document.querySelector('[data-testid="flight-timer"]')?.textContent || '';
       return t === '01:30' || t === '01:29';

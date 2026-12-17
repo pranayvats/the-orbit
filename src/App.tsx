@@ -20,8 +20,9 @@ import {
 } from 'lucide-react';
 import { GameEngine, MATCH_DURATION_SECONDS } from './game/GameEngine';
 import { navigateMenu } from './menuNavigation';
-import { PilotSetup } from './PilotSetup';
+import { PilotSetup, readyToFly } from './PilotSetup';
 import { AudioSettings } from './AudioSettings';
+import { startScoreRetries } from './game/scoreQueue';
 import { FestivalResults } from './FestivalResults';
 import { GRAPHICS_PRESETS, readGraphicsPreset, saveGraphicsPreset, type GraphicsPreset } from './game/graphics';
 import { soundManager } from './game/sound';
@@ -65,6 +66,8 @@ export default function App() {
     engineRef.current?.setGraphicsPreset(preset);
   }
 
+  useEffect(startScoreRetries, []);
+
   const menuScreen = contextLost ? 'recovery'
     : hud?.paused ? `pause-${pauseSubView}`
     : hud?.mode === 'results' ? 'results'
@@ -77,7 +80,7 @@ export default function App() {
 
   function closeSetup() {
     if (editor !== null) setEditor(null);
-    else setSetup(null);
+    else { setNames(['', '']); setSetup(null); }
   }
 
   function saveName(pilot: 0 | 1, name: string) {
@@ -85,10 +88,19 @@ export default function App() {
     setEditor(null);
   }
 
+  function beginRound() {
+    engineRef.current?.returnToMenu();
+    setNames(['', '']);
+    setEditor(null);
+    setSetup('mission');
+  }
+
   function launch() {
+    if (setup === 'mission' && !readyToFly(names, selectedPlayers)) return;
     engineRef.current?.setPilotNames(...names);
     if (setup === 'flight-test') engineRef.current?.startFlightTest(selectedPlayers);
     else engineRef.current?.startMissionMatch(selectedPlayers);
+    setNames(['', '']);
     setSetup(null);
   }
 
@@ -251,7 +263,7 @@ export default function App() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <button
                 data-menu-default data-testid="start-mission-btn"
-                onClick={() => setSetup('mission')}
+                onClick={beginRound}
                 className="flex min-h-17 items-center gap-3 rounded-xl bg-sky-300 px-4 py-3 text-left text-slate-950 shadow-lg transition hover:bg-sky-200 active:scale-[0.98]"
               >
                 <Trophy className="h-6 w-6 shrink-0" />
@@ -351,7 +363,7 @@ export default function App() {
               {hud.mode === 'flight-test' && (
                 <button
                   data-testid="switch-to-mission-btn"
-                  onClick={() => engineRef.current?.startMissionMatch(hud.playerCount)}
+                  onClick={beginRound}
                   className="rounded-lg bg-emerald-500 px-2.5 py-1 text-xs font-bold text-slate-950 hover:bg-emerald-400"
                 >
                   Start Rescue Match
@@ -642,7 +654,7 @@ export default function App() {
                   {pauseSubView === 'confirm-exit' ? 'Are you sure you want to leave this match?' : 'Restart this match?'}
                 </h2>
                 <p className="mt-2 text-sm text-slate-300">
-                  {pauseSubView === 'confirm-exit' ? 'You will return to the main menu.' : 'Both pilots will start a new match with the same names.'}
+                  {pauseSubView === 'confirm-exit' ? 'You will return to the main menu.' : 'Restart this round with the same pilots and reset the scores.'}
                 </p>
                 <div className="mt-6 grid grid-cols-2 gap-4">
                   <button
@@ -718,14 +730,17 @@ export default function App() {
               <button
                 data-menu-default
                 data-testid="quick-rematch"
-                onClick={() => engineRef.current?.startMissionMatch(hud.playerCount)}
+                onClick={beginRound}
                 className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-400 px-6 py-3.5 font-display text-base font-bold text-slate-950 hover:bg-emerald-300"
               >
                 <RotateCcw className="h-5 w-5" />
                 Play Again
               </button>
               <button
-                onClick={() => engineRef.current?.startFlightTest(hud.playerCount)}
+                onClick={() => {
+                  engineRef.current?.setPilotNames('', '');
+                  engineRef.current?.startFlightTest(hud.playerCount);
+                }}
                 className="flex items-center justify-center gap-2 rounded-2xl bg-sky-500 px-6 py-3.5 font-display text-base font-bold text-slate-950 hover:bg-sky-400"
               >
                 <Rocket className="h-5 w-5" />

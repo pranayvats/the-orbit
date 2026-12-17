@@ -290,6 +290,7 @@ export class GameEngine {
   }
 
   public returnToMenu() {
+    this.setPilotNames('', '');
     this.mode = 'menu';
     this.applyRenderScale();
     this.paused = false;
