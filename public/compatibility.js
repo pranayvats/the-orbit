@@ -90,7 +90,7 @@
     ctx.strokeStyle = '#87e8ff'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(targetX, targetY, 16 + depth * 67, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = '#caefff'; ctx.font = 'bold 16px Arial'; ctx.textAlign = 'center';
-    ctx.fillText(names[gate % names.length], targetX, targetY - 24 - depth * 66);
+    ctx.fillText(names[gate % names.length].toUpperCase(), targetX, targetY - 24 - depth * 66);
     ctx.fillStyle = '#ffdc9b'; ctx.beginPath();
     ctx.moveTo(x, y - 12); ctx.lineTo(x + 12, y + 10); ctx.lineTo(x, y + 5); ctx.lineTo(x - 12, y + 10); ctx.closePath(); ctx.fill();
     var message = elapsed >= 90 ? 'Flight complete · ' + score + ' checkpoints' : active

@@ -159,7 +159,7 @@
   .instruments { font-size: 13px; padding: 4px 8px }
   .mission-clock { padding: 2px 12px; margin-top: 3px }
   .pilot-cue, .readouts { display: none }
-  #flight-controls-dock { font-size: 11px; padding: 2px }
+  #flight-controls-dock { font-size: 14px; padding: 2px }
 }
 @media (max-width: 600px) {
   .pilot-count button { font-size: 16px; padding: 8px; gap: .25rem }
@@ -178,9 +178,10 @@
   .flight-panel { padding-inline: 2vw; }
 }
 
-.font-display, .event-name, .pilot-count button > span, .mission-clock > span:first-child {
+/* Preserve original nicknames and search values while displaying all game text in caps. */
+#root, #root :is(button, input, select, option, textarea), #root input::placeholder {
   text-transform: uppercase;
 }
 .pilot-count button > span { font-family: 'Orbitron', system-ui, sans-serif; letter-spacing: .035em; }
-.pilot-count small { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; text-transform:none; letter-spacing:normal; }
+.pilot-count small { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; letter-spacing:normal; }
 
