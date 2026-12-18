@@ -4,7 +4,7 @@ import type {
   PlayerInput,
 } from './types';
 
-const STICK_DEADZONE = 0.11;
+const STICK_DEADZONE = 0.15;
 const LOOK_DEADZONE = 0.16;
 
 function applyDeadzone(value: number, deadzone: number): number {
@@ -54,7 +54,8 @@ export class InputManager {
   private prevTriangleP2 = false;
   private prevOptionsP1 = false;
   private prevOptionsP2 = false;
-  private lastPauseTriggerTime = 0;
+  private lastPauseTriggerTime = -Infinity;
+  private slots: [number | null, number | null] = [null, null];
 
   private previousMenu: [number, number] = [0, 0];
   private menuMode = true;
@@ -65,7 +66,8 @@ export class InputManager {
   private listenersAttached = false;
 
   private onKeyDown = (e: KeyboardEvent) => {
-    if (e.code !== 'Escape' && e.target instanceof HTMLElement
+    if (e.code === 'Escape') return;
+    if (e.target instanceof HTMLElement
         && e.target.closest('input, select, textarea, [contenteditable]')) return;
     this.keys.add(e.code);
     if (!e.repeat) {
@@ -75,7 +77,7 @@ export class InputManager {
       if (e.code === 'KeyM' || e.code === 'Backslash') {
         this.pendingCamToggleP2 = true;
       }
-      if (e.code === 'Escape') {
+      if (e.code === 'KeyP') {
         this.pendingPauseToggle = true;
       }
     }
@@ -150,12 +152,18 @@ export class InputManager {
       }
     }
 
-    // Keep the standard slots stable. A reconnected pad can take an empty slot
-    // when the browser assigns it an index above 1.
+    // Keep each connected pilot in the same seat if the other pad disappears.
     const available = rawPads.filter((pad): pad is GamepadLike => Boolean(pad?.connected));
-    const extra = available.filter((pad) => pad.index > 1);
-    const pad0 = available.find((pad) => pad.index === 0) ?? extra.shift() ?? null;
-    const pad1 = available.find((pad) => pad.index === 1) ?? extra.shift() ?? null;
+    for (const slot of [0, 1] as const) {
+      if (!available.some(pad => pad.index === this.slots[slot])) this.slots[slot] = null;
+    }
+    for (const pad of available) {
+      if (this.slots.includes(pad.index)) continue;
+      const preferred = pad.index === 1 ? 1 : 0;
+      const slot = this.slots[preferred] === null ? preferred : 1 - preferred;
+      if (this.slots[slot] === null) this.slots[slot] = pad.index;
+    }
+    const [pad0, pad1] = this.slots.map(index => available.find(pad => pad.index === index) ?? null);
 
     const p1Controller = this.describeController(pad0, 0, 'W/A/D/F · S Brake');
     const p2Controller = this.describeController(pad1, 1, 'Arrows + R-Shift');
@@ -188,7 +196,7 @@ export class InputManager {
     this.prevTriangleP2 = g2.triangleHeld;
     this.prevOptionsP2 = g2.optionsHeld;
 
-    // Options on either controller OR Escape on keyboard triggers pause once per press
+    // Options on either controller OR P on keyboard triggers pause once per press
     const rawPause = g1.optionsEdge || g2.optionsEdge || this.pendingPauseToggle;
     let pausePressed = false;
     if (rawPause && nowMs - this.lastPauseTriggerTime > 160) {
@@ -309,7 +317,7 @@ export class InputManager {
 
   private triggerValue(button?: GamepadLike['buttons'][number]) {
     const value = button?.value ?? 0;
-    if (Number.isFinite(value) && value > 0) return clamp01(value);
+    if (Number.isFinite(value) && value > 0) return clamp01((value - 0.04) / 0.96);
     return button?.pressed ? 1 : 0;
   }
 

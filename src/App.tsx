@@ -1,3 +1,4 @@
+import { MusicPlayer } from './MusicPlayer';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -47,14 +48,14 @@ export default function App() {
   const engineRef = useRef<GameEngine | null>(null);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [selectedPlayers, setSelectedPlayers] = useState<PlayerCount>(1);
-  const [showControlsBar, setShowControlsBar] = useState(true);
+  const [showControlsBar, setShowControlsBar] = useState(false);
   const [pauseSubView, setPauseSubView] = useState<PauseSubView>('main');
-  const [setup, setSetup] = useState<'mission' | 'flight-test' | null>(null);
+  const [setup, setSetup] = useState(false);
   const [editor, setEditor] = useState<0 | 1 | null>(null);
   const [names, setNames] = useState<[string, string]>(['', '']);
+  const [songTitle, setSongTitle] = useState("Now playing");
   const [videoId, setVideoId] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const sharedMenuAwake = useRef(false);
   const namesRef = useRef({ setup, editor, selectedPlayers });
   const [contextLost, setContextLost] = useState(false);
   const [graphicsPreset, setGraphicsPreset] = useState(readGraphicsPreset);
@@ -65,6 +66,10 @@ export default function App() {
     saveGraphicsPreset(preset);
     engineRef.current?.setGraphicsPreset(preset);
   }
+
+  useEffect(() => {
+    if (hud?.mode === 'menu') setShowControlsBar(false);
+  }, [hud?.mode]);
 
   useEffect(startScoreRetries, []);
 
@@ -80,7 +85,7 @@ export default function App() {
 
   function closeSetup() {
     if (editor !== null) setEditor(null);
-    else { setNames(['', '']); setSetup(null); }
+    else { setNames(['', '']); setSetup(false); }
   }
 
   function saveName(pilot: 0 | 1, name: string) {
@@ -92,16 +97,21 @@ export default function App() {
     engineRef.current?.returnToMenu();
     setNames(['', '']);
     setEditor(null);
-    setSetup('mission');
+    setSetup(true);
+  }
+
+  function practice() {
+    handleSelectPlayers(1);
+    engineRef.current?.setPilotNames('', '');
+    engineRef.current?.startFlightTest(1);
   }
 
   function launch() {
-    if (setup === 'mission' && !readyToFly(names, selectedPlayers)) return;
+    if (!readyToFly(names, selectedPlayers)) return;
     engineRef.current?.setPilotNames(...names);
-    if (setup === 'flight-test') engineRef.current?.startFlightTest(selectedPlayers);
-    else engineRef.current?.startMissionMatch(selectedPlayers);
+    engineRef.current?.startMissionMatch(selectedPlayers);
     setNames(['', '']);
-    setSetup(null);
+    setSetup(false);
   }
 
   useEffect(() => {
@@ -111,7 +121,7 @@ export default function App() {
   useEffect(() => {
     if (!menuScreen) return;
     const scope = rootRef.current?.querySelector<HTMLElement>('[data-menu-scope]');
-    scope?.querySelector<HTMLElement>('[data-menu-default]')?.focus({ preventScroll: menuScreen === 'main' });
+    scope?.querySelector<HTMLElement>(menuScreen === 'name' ? 'input' : '[data-menu-default]')?.focus({ preventScroll: menuScreen === 'main' });
   }, [menuScreen]);
 
   const handleMenuNav = useCallback((pads: [MenuNavigationInput, MenuNavigationInput], first: boolean, second: boolean) => {
@@ -124,9 +134,8 @@ export default function App() {
       setEditor(1);
       return;
     }
-    const wakingWithSecond = !sharedMenuAwake.current && scope?.dataset.menuScope === 'main' && !firstActive;
-    sharedMenuAwake.current = true;
-    const slot = (editor === 1 && second) || !first || wakingWithSecond ? 1 : 0;
+    // Either pilot can use shared menus. A simultaneous press counts once.
+    const slot = secondActive && (!firstActive || editor === 1) ? 1 : 0;
     if (scope && navigateMenu(scope, pads[slot], (delta) => {
       const slider = scope.querySelector<HTMLInputElement>('[data-menu-volume]');
       if (slider) engineRef.current?.setVolume(Number(slider.value) + delta);
@@ -168,21 +177,7 @@ export default function App() {
 
   return (
     <div ref={rootRef} className="relative w-screen h-dvh overflow-hidden bg-slate-950 text-white">
-      {videoId && (
-        <aside aria-label="Now playing" className="absolute bottom-3 right-3 z-[70] w-[min(18rem,calc(100%_-_1.5rem))] rounded-xl border border-slate-600 bg-slate-950 p-2 shadow-xl">
-          <div className="mb-1 flex items-center justify-between gap-2 text-xs">
-            <span>Now playing</span>
-            <button type="button" className="rounded bg-slate-800 px-2 py-1 hover:bg-slate-700"
-              onClick={() => setVideoId(null)}>Stop music</button>
-          </div>
-          <iframe key={videoId} title="YouTube song player"
-            src={`https://www.youtube-nocookie.com/embed/${videoId}?playsinline=1&autoplay=1`}
-            className="h-[200px] w-full rounded-md bg-black"
-            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-            allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin"
-            sandbox="allow-scripts allow-same-origin allow-presentation" />
-        </aside>
-      )}
+      {videoId && <MusicPlayer key={videoId} id={videoId} title={songTitle} stop={() => setVideoId(null)} />}
       {/* Dedicated Three.js Full-Screen / Split-Screen WebGL Viewport */}
       <div
         ref={mountRef}
@@ -217,17 +212,17 @@ export default function App() {
           <div data-menu-scope="main" className="launch-pad">
             <header>
               <h1 className="font-display">ORBIT<span>ISS RESCUE</span></h1>
-              <p className="credit">Made by Pranay Vats · 8th Grade (C)</p>
+              <p className="credit">MADE BY PRANAY VATS · 8TH GRADE</p>
             </header>
             <ControllerGuide />
             <div className="pilot-count">
               <button data-testid="select-1p-btn" aria-pressed={selectedPlayers === 1}
                 onClick={() => handleSelectPlayers(1)}>
-                <User /> <span>1 Player<small>Solo · Crew Dragon</small></span>
+                <User /> <span>1 Player</span>
               </button>
               <button data-testid="select-2p-btn" aria-pressed={selectedPlayers === 2}
                 onClick={() => handleSelectPlayers(2)}>
-                <Users /> <span>2 Players<small>Split screen · vs Orion</small></span>
+                <Users /> <span>2 Players</span>
               </button>
             </div>
 
@@ -264,30 +259,30 @@ export default function App() {
                 <Trophy className="h-6 w-6 shrink-0" />
                 <span>
                   <span className="block font-display text-sm font-bold">Rescue match</span>
-                  <span className="block text-xs font-semibold">{MATCH_DURATION_SECONDS} seconds · Play now</span>
+                  <span className="block text-xs font-semibold">{MATCH_DURATION_SECONDS} seconds</span>
                 </span>
               </button>
 
               <button
                 data-testid="start-flight-test-btn"
-                onClick={() => setSetup('flight-test')}
+                onClick={practice}
                 className="flex min-h-17 items-center gap-3 rounded-xl border border-slate-600 bg-slate-900 px-4 py-3 text-left text-slate-100 transition hover:border-sky-400 hover:bg-slate-800 active:scale-[0.98]"
               >
                 <Rocket className="h-6 w-6 shrink-0 text-sky-300" />
                 <span>
                   <span className="block font-display text-sm font-bold">Flight Test</span>
-                  <span className="block text-xs text-slate-300">Practise without a timer</span>
+                  <span className="block text-xs text-slate-300">Solo</span>
                 </span>
               </button>
             </div>
 
             
             <label className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/75 px-3 py-2 text-sm text-slate-200">
-              <span>Graphics quality</span>
+              <span>Graphics</span>
               <select
                 value={graphicsPreset}
                 onChange={(event) => updateGraphics(event.target.value as GraphicsPreset)}
-                className="rounded-md border border-slate-600 bg-slate-950 px-3 py-1.5 capitalize"
+                className="rounded-md border border-slate-600 bg-slate-950 px-3 py-1.5"
               >
                 {GRAPHICS_PRESETS.map((preset) => (
                   <option key={preset} value={preset}>{preset === 'ultra' ? 'Ultra · Cinematic' : preset}</option>
@@ -308,7 +303,6 @@ export default function App() {
             save={saveName}
             close={closeSetup}
             launch={launch}
-            flightTest={setup === 'flight-test'}
           />
         </div>
       )}
@@ -334,14 +328,15 @@ export default function App() {
 
           <div>
             {/* Center Shared Timer & Quick Actions */}
-            <div className="mission-clock pointer-events-auto mx-auto mt-2 flex w-fit max-w-[95%] flex-wrap items-center justify-center gap-3 rounded-xl border border-sky-300/40 bg-slate-950/95 px-4 py-2 shadow-lg">
+            <div className="mission-clock pointer-events-auto mx-auto mt-2 flex w-fit max-w-[95%] flex-wrap items-center justify-center gap-3 rounded-xl border border-sky-300/60 bg-slate-950/95 px-4 py-2 shadow-[0_4px_24px_rgba(0,0,0,.45)]">
               <span className="text-sm font-bold text-sky-100">
                 {hud.mode === 'mission' ? 'RESCUE MATCH' : 'FLIGHT TEST'}
               </span>
               <span className="text-slate-600" aria-hidden="true">·</span>
               <span
                 data-testid="flight-timer"
-                className={`font-mono-hud text-2xl font-bold ${
+                aria-label={hud.mode === 'mission' ? `Time remaining ${formatTimer(hud.timeRemaining)}` : `Elapsed time ${formatTimer(hud.elapsed)}`}
+                className={`font-mono-hud text-2xl font-bold tabular-nums tracking-wide ${
                   hud.mode === 'mission' && hud.timeRemaining <= 10
                     ? 'text-amber-400'
                     : 'text-white'
@@ -352,19 +347,10 @@ export default function App() {
                   : formatTimer(hud.elapsed)}
               </span>
               <span className="text-slate-600" aria-hidden="true">·</span>
-              {hud.mode === 'flight-test' && (
-                <button
-                  data-testid="switch-to-mission-btn"
-                  onClick={beginRound}
-                  className="rounded-lg bg-emerald-500 px-2.5 py-1 text-xs font-bold text-slate-950 hover:bg-emerald-400"
-                >
-                  Start Rescue Match
-                </button>
-              )}
               <button
                 data-testid="hud-pause-btn"
                 onClick={() => engineRef.current?.togglePause()}
-                title="Pause (Options / Esc)"
+                title="PAUSE (OPTIONS / P)"
                 className="flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-700"
               >
                 {hud.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
@@ -456,12 +442,12 @@ export default function App() {
               aria-expanded={showControlsBar}
               aria-controls="flight-controls-dock"
               onClick={() => setShowControlsBar((v) => !v)}
-              className="mb-1 rounded-t-lg border border-b-0 border-slate-700 bg-slate-900/90 px-3 py-1 text-xs font-medium text-slate-300 hover:text-white"
+              className="mb-1 rounded-lg border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-sm font-bold text-slate-200 hover:text-white"
             >
               {showControlsBar ? 'Hide Controls' : 'Show Controls'}
             </button>
             {showControlsBar && (
-              <div id="flight-controls-dock" className={`grid w-[96%] max-w-5xl gap-2 rounded-xl border border-slate-700 bg-slate-950/95 p-2 text-xs shadow-lg sm:text-sm ${isSinglePlayer ? '' : 'sm:grid-cols-2'}`}>
+              <div id="flight-controls-dock" className={`grid w-[96%] max-w-5xl gap-2 rounded-xl border border-slate-700 bg-slate-950/95 p-2 text-sm shadow-lg lg:text-base ${isSinglePlayer ? '' : 'sm:grid-cols-2'}`}>
                 <QuickControls player={hud.p1} />
                 {!isSinglePlayer && <QuickControls player={hud.p2} />}
               </div>
@@ -470,7 +456,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Full Pause Menu (Options on Either Controller or Escape on Keyboard) */}
+      {/* Full Pause Menu (Options on Either Controller or P on Keyboard) */}
       {hud?.paused && !contextLost && (
         <div
           data-testid="pause-menu"
@@ -608,7 +594,7 @@ export default function App() {
               </div>
             )}
 
-            {pauseSubView === 'audio' && <AudioSettings videoId={videoId} setVideoId={setVideoId} onBack={() => setPauseSubView('main')} />}
+            {pauseSubView === 'audio' && <AudioSettings videoId={videoId} setVideoId={(id, title) => { setVideoId(id); if (title) setSongTitle(title); }} onBack={() => setPauseSubView('main')} />}
 
             {pauseSubView === 'controls' && (
               <div data-testid="pause-controls-view">
@@ -618,7 +604,7 @@ export default function App() {
                 <div className="mt-5 space-y-4">
                   <ControlsTable title="DualShock 4" bindings={[
                     ['Steer / look', 'Left stick / Right stick'],
-                    ['Boost / brake', 'R2 / L2'],
+                    ['Brake / boost', 'L2 / R2'],
                     ['Roll', 'L1 / R1'],
                     ['Camera / pause', 'Triangle / Options'],
                   ]} />
@@ -729,10 +715,7 @@ export default function App() {
                 Play Again
               </button>
               <button
-                onClick={() => {
-                  engineRef.current?.setPilotNames('', '');
-                  engineRef.current?.startFlightTest(hud.playerCount);
-                }}
+                onClick={practice}
                 className="flex items-center justify-center gap-2 rounded-2xl bg-sky-500 px-6 py-3.5 font-display text-base font-bold text-slate-950 hover:bg-sky-400"
               >
                 <Rocket className="h-5 w-5" />
@@ -766,7 +749,7 @@ function ControllerCard({
     <div className={`rounded-lg border-l-2 ${accentClass} bg-slate-950/60 px-3 py-1.5`}>
       <div className="flex items-center justify-between">
         <span className="font-display text-sm font-bold text-white">
-          {player.name} · {player.callsign}
+          {player.name}
         </span>
         {player.controller.connected ? (
           <Gamepad2 className="h-5 w-5 text-emerald-400" />
@@ -774,7 +757,7 @@ function ControllerCard({
           <Keyboard className="h-5 w-5 text-slate-400" />
         )}
       </div>
-      <p className="text-sm text-slate-300">{player.controller.label}</p>
+      <p className="text-sm text-slate-300">{player.controller.connected ? "Controller ready" : "Keyboard"}</p>
     </div>
   );
 }
@@ -785,8 +768,9 @@ function ControllerGuide() {
       <div className="controller-guide-title"><Gamepad2 size={19} /> DUALSHOCK 4 CONTROLS</div>
       <div className="controller-guide-actions">
         <span><b className="stick-icon">L</b><small>STEER</small></span>
-        <span><b className="button-icon">R2</b><small>BOOST</small></span>
         <span><b className="button-icon">L2</b><small>BRAKE</small></span>
+        <span><b className="button-icon">R2</b><small>BOOST</small></span>
+        <span><b className="button-icon">△</b><small>CAMERA</small></span>
         <span><b className="button-icon">OPTIONS</b><small>PAUSE</small></span>
       </div>
     </div>
@@ -796,11 +780,11 @@ function ControllerGuide() {
 const keyboardControls = {
   1: [
     ['Pitch up / down', 'W / F'], ['Turn left / right', 'A / D'],
-    ['Boost / brake', 'Left Shift / S'], ['Roll', 'Q / E'], ['Camera / pause', 'R / Esc'],
+    ['Brake / boost', 'S / Left Shift'], ['Roll', 'Q / E'], ['Camera / pause', 'R / P'],
   ],
   2: [
     ['Pitch up / down', '↑ / ↓'], ['Turn left / right', '← / →'],
-    ['Boost / brake', 'Right Shift / Slash'], ['Roll', 'Comma / Period'], ['Camera / pause', 'M / Esc'],
+    ['Brake / boost', 'Slash / Right Shift'], ['Roll', 'Comma / Period'], ['Camera / pause', 'M / P'],
   ],
 } as const;
 
@@ -826,12 +810,12 @@ function ControlsTable({ title, bindings }: {
 function QuickControls({ player }: { player: PlayerState }) {
   const gamepad = player.controller.connected;
   const bindings = gamepad ? [
-    ['Steer', 'Left stick'], ['Boost', 'R2'], ['Brake', 'L2'], ['Camera', 'Triangle'], ['Pause', 'Options'],
+    ['Steer', 'Left stick'], ['Brake', 'L2'], ['Boost', 'R2'], ['Camera', 'Triangle'], ['Pause', 'Options'],
   ] : [
     ['Steer', player.id === 1 ? 'W/F · A/D' : 'Arrow keys'],
-    ['Boost', player.id === 1 ? 'L Shift' : 'R Shift'],
     ['Brake', player.id === 1 ? 'S' : 'Slash'],
-    ['Camera', player.id === 1 ? 'R' : 'M'], ['Pause', 'Esc'],
+    ['Boost', player.id === 1 ? 'L Shift' : 'R Shift'],
+    ['Camera', player.id === 1 ? 'R' : 'M'], ['Pause', 'P'],
   ];
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-slate-900/80 px-2 py-1.5">
@@ -925,7 +909,6 @@ function PlayerHudPanel({
       <div className={`instruments ${borderCol}`}>
         <div className="pilot-strip">
           <strong className={accentText}>{player.name}</strong>
-          <small>{player.callsign}</small>
           <span className="points">Score <b data-testid={`p${player.id}-score`}>{player.score}</b></span>
           <button data-testid={`p${player.id}-camera-btn`} onClick={onToggleCamera}>
             <Camera size={16} />
@@ -946,7 +929,7 @@ function PlayerHudPanel({
             <span>Targets {player.capsulesCollected}</span>
             <span>Rescues {player.satellitesRescued}</span>
           </>}
-          <span title={player.controller.label} className={player.controller.connected ? 'text-emerald-300' : 'text-amber-300'}>
+          <span title={player.controller.label.toUpperCase()} className={player.controller.connected ? 'text-emerald-300' : 'text-amber-300'}>
             {player.controller.connected ? <Gamepad2 size={17} /> : <Keyboard size={17} />}
             <span className="sr-only" data-testid={`p${player.id}-controller-status`}>{player.controller.label}</span>
           </span>
@@ -997,7 +980,7 @@ function ResultCard({
     <div className={`rounded-2xl border ${border} p-4`}>
       <div className="flex items-center justify-between">
         <span className={`font-display text-base font-bold ${titleColor}`}>
-          {player.name} · {player.callsign}
+          {player.name}
         </span>
         {isWinner && (
           <span className="text-xs font-bold text-amber-300">CHAMPION</span>

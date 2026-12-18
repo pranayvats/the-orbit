@@ -34,7 +34,7 @@ export function FestivalResults({ match, mode, pilots }: {
 
   return (
     <section className="mt-4 rounded-2xl border border-sky-400/30 bg-slate-950/80 p-4 text-left">
-      <h3 className="font-display text-lg font-bold text-sky-200">Festival leaderboard</h3>
+      <h3 className="font-display text-lg font-bold text-sky-200">Board</h3>
       <p role="status" className="mt-1 text-sm text-sky-200">
         {remaining === null ? 'Posting scores…'
           : remaining ? 'Waiting for the leaderboard. We’ll retry automatically in this tab.'

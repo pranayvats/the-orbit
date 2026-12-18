@@ -46,7 +46,7 @@ export function createOrbitalWorld(
   const sunTarget = new THREE.Object3D();
   sunTarget.position.copy(ISS_POSITION);
   scene.add(sunTarget);
-  const sunLight = new THREE.DirectionalLight(0xfff4e6, 3.25);
+  const sunLight = new THREE.DirectionalLight(0xfffcf7, 3.25);
   sunLight.position.copy(sunDir).multiplyScalar(800).add(ISS_POSITION);
   sunLight.target = sunTarget;
   if (!isSoftwareGl) {
@@ -60,7 +60,7 @@ export function createOrbitalWorld(
     sunLight.shadow.camera.top = d;
     sunLight.shadow.camera.bottom = -d;
     sunLight.shadow.bias = -0.0004;
-    sunLight.shadow.normalBias = 0.02;
+    sunLight.shadow.normalBias = 0.035;
   }
   scene.add(sunLight);
   disposables.push(sunLight.shadow);
@@ -230,8 +230,8 @@ export function createOrbitalWorld(
          float grazing = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
          float haze = grazing * grazing * grazing;
          totalEmissiveRadiance += haze * (vec3(0.064, 0.22, 0.52) * smoothstep(-0.2, 0.45, sunDot)
-             + vec3(0.42, 0.095, 0.014) * twilight);
-         totalEmissiveRadiance += diffuseColor.rgb * vec3(0.14, 0.05, 0.019) * twilight;
+             + vec3(0.035, 0.12, 0.24) * twilight);
+         totalEmissiveRadiance += diffuseColor.rgb * vec3(0.02, 0.04, 0.075) * twilight;
          totalEmissiveRadiance += cityLight;
 `,
       )
@@ -240,7 +240,7 @@ export function createOrbitalWorld(
            vec3 eye = normalize(vViewPosition);
            vec3 sunView = normalize(mat3(viewMatrix) * uSunDir);
            float glint = pow(max(0.0, dot(normalize(eye + sunView), normal)), 160.0);
-           totalEmissiveRadiance += vec3(0.32, 0.42, 0.5) * glint * ocean
+           totalEmissiveRadiance += vec3(0.38, 0.54, 0.64) * glint * ocean
              * smoothstep(0.0, 0.28, dot(normalize(vEarthWorldNormal), uSunDir)) * uPhotographic;
          }`);
   };
@@ -276,7 +276,7 @@ export function createOrbitalWorld(
         diffuseColor.a *= mix(1.0, 0.64 + wisps, uDetail);
       }
       diffuseColor.a *= mix(0.09, 1.0, daylight);
-      outgoingLight *= mix(vec3(1.0,0.48,0.23), vec3(1.0), daylight);
+      outgoingLight *= mix(vec3(0.65,0.78,1.0), vec3(1.0), daylight);
       #include <opaque_fragment>`);
   };
   disposables.push(cloudGeo, cloudMat);
@@ -313,8 +313,8 @@ export function createOrbitalWorld(
         float twilight = smoothstep(-0.28, -0.07, incidence) * (1.0 - smoothstep(0.0, 0.26, incidence));
         float glow = pow(clamp(rim, 0.0, 1.0), 8.0);
         vec3 blue = mix(vec3(0.016, 0.048, 0.17), vec3(0.10, 0.38, 0.88), day);
-        vec3 warm = vec3(0.55, 0.12, 0.025) * twilight * scatterDetail;
-        gl_FragColor = vec4(blue + warm, glow * (0.11 + 0.74 * max(day, twilight)));
+        vec3 rimLight = vec3(0.06, 0.23, 0.48) * twilight * scatterDetail;
+        gl_FragColor = vec4(blue + rimLight, glow * (0.11 + 0.74 * max(day, twilight)));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -347,7 +347,7 @@ export function createOrbitalWorld(
       const quality = GRAPHICS_QUALITY[tier];
       sunHalo.visible = quality.glare;
       surfaceDetail.value = tier === 'ultra' ? 1 : tier === 'high' ? 0.5 : 0;
-      starMat.size = tier === 'low' ? 2.65 : 2.1;
+      starMat.size = tier === 'low' ? 2.3 : 1.85;
       sunHaloMat.opacity = tier === 'ultra' ? 0.58 : 0.38;
       atmosMat.uniforms.scatterDetail.value = tier === 'ultra' ? 1.32 : tier === 'low' ? 0 : 1;
       starGeo.setDrawRange(0, tier === 'low' ? Math.min(starCount, 900) : starCount);
@@ -430,7 +430,7 @@ function buildRealisticISS(
   });
   const kaptonMat = new THREE.MeshStandardMaterial({
     color: 0xd99b26,
-    roughness: 0.25,
+    roughness: 0.33,
     metalness: 0.88,
   });
   const solarMat = new THREE.MeshStandardMaterial({
@@ -594,6 +594,7 @@ function buildRealisticISS(
   const spars = new THREE.InstancedMesh(sparGeo, kaptonMat, 16 * 9);
   spars.userData.ultra = true;
   blankets.castShadow = !isSoftwareGl;
+  blankets.receiveShadow = !isSoftwareGl;
   disposables.push(blankets, masts, joints, spars, sparGeo);
   iss.add(blankets, masts, joints, spars);
   let panel = 0;
@@ -687,7 +688,7 @@ function buildRealisticDebris(
 
   const rockMat = new THREE.MeshStandardMaterial({
     color: 0x6b7280,
-    roughness: 0.88,
+    roughness: 0.79,
     metalness: 0.15,
     flatShading: true,
   });

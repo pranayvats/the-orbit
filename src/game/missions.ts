@@ -109,8 +109,8 @@ function crossesCheckpoint(
   _segment.copy(current).sub(previous);
   const currentSide = previousSide + _segment.dot(normal);
 
-  // A path that stays on one side (or runs along the plane) has not passed the ring.
-  if (previousSide * currentSide > 0 || Math.abs(previousSide - currentSide) < 1e-8) {
+  // Score only a forward crossing, including a frame ending exactly on the plane.
+  if (previousSide >= 0 || currentSide < 0 || Math.abs(previousSide - currentSide) < 1e-8) {
     return false;
   }
 
@@ -207,13 +207,13 @@ export class MissionManager {
     // Bright player-coloured target rings make the next checkpoint stand out at a distance.
     const p1MarkerGeo = new THREE.TorusGeometry(11.8, 0.65, 10, 48);
     const p1MarkerMat = new THREE.MeshBasicMaterial({
-      color: 0x168aff,
+      color: 0x38baff,
       transparent: true,
       opacity: 1,
     });
     const p2MarkerGeo = new THREE.TorusGeometry(11.8, 0.65, 10, 48);
     const p2MarkerMat = new THREE.MeshBasicMaterial({
-      color: 0xff8c16,
+      color: 0xffaa36,
       transparent: true,
       opacity: 1,
     });
@@ -560,10 +560,10 @@ export class MissionManager {
     // 1. Animate active rings
     for (let i = 0; i < this.rings.length; i++) {
       const r = this.rings[i];
-      r.p1Marker.rotation.z = elapsed * 1.8;
-      r.p2Marker.rotation.z = -elapsed * 1.8;
+      r.p1Marker.rotation.z = elapsed * 1.25;
+      r.p2Marker.rotation.z = -elapsed * 1.25;
       // A slow pulse gives the active target a clear glow without a costly light effect.
-      const pulse = 1 + Math.sin(elapsed * 3.2) * 0.075;
+      const pulse = 1 + Math.sin(elapsed * 2.6) * 0.05;
       r.p1Glow.scale.setScalar(pulse);
       r.p2Glow.scale.setScalar(pulse);
       r.p1Glow.rotation.z = -elapsed * 0.55;
@@ -574,6 +574,7 @@ export class MissionManager {
     // to the approach side of that same ring, like a racing-game checkpoint reset.
     const ring1 = this.rings[this.state.nextRingP1];
     let returnedP1 = false;
+    let returnedP2 = false;
     if (needsReturn(this.previousP1, ship1.position, ring1.position, ring1.normal)) {
       const spawn = ring1.position.clone().addScaledVector(ring1.normal, -RING_RETURN_OFFSET);
       resetShipPhysics(ship1, spawn, ring1.position);
@@ -602,7 +603,6 @@ export class MissionManager {
 
     if (playerCount === 2) {
       const ring2 = this.rings[this.state.nextRingP2];
-      let returnedP2 = false;
       if (needsReturn(this.previousP2, ship2.position, ring2.position, ring2.normal)) {
         const spawn = ring2.position.clone().addScaledVector(ring2.normal, -RING_RETURN_OFFSET);
         resetShipPhysics(ship2, spawn, ring2.position);
@@ -642,17 +642,17 @@ export class MissionManager {
         continue;
       }
 
-      cap.body.rotation.y += delta * 1.8;
+      cap.body.rotation.y += delta * 1.2;
       cap.group.position.y = cap.position.y + Math.sin(elapsed * 2.2 + i) * 0.65;
 
       const pickupRadiusSq = 7.5 * 7.5;
-      const p1DistanceSq = distanceToMovementSegmentSquared(
+      const p1DistanceSq = returnedP1 ? Infinity : distanceToMovementSegmentSquared(
         cap.group.position,
         this.previousP1,
         ship1.position,
       );
       const p2DistanceSq =
-        playerCount === 2
+        playerCount === 2 && !returnedP2
           ? distanceToMovementSegmentSquared(
               cap.group.position,
               this.previousP2,
@@ -711,11 +711,11 @@ export class MissionManager {
       // Damaged satellite tumbles gently and blinks amber
       sat.group.rotation.z = Math.sin(elapsed * 1.6 + i) * 0.38;
       sat.group.rotation.x = Math.cos(elapsed * 1.2 + i) * 0.22;
-      const blink = Math.sin(elapsed * 7 + i) > 0;
+      const blink = Math.sin(elapsed * 4.5 + i) > 0;
       sat.beaconMat.color.setHex(blink ? 0xf59e0b : 0x78350f);
 
-      const d1 = ship1.position.distanceTo(sat.group.position);
-      const d2 = playerCount === 2 ? ship2.position.distanceTo(sat.group.position) : Infinity;
+      const d1 = returnedP1 ? Infinity : ship1.position.distanceTo(sat.group.position);
+      const d2 = playerCount === 2 && !returnedP2 ? ship2.position.distanceTo(sat.group.position) : Infinity;
       // Resolve both pilots together. Keep progress above 1 for this frame so
       // the first to finish wins even when both cross the threshold in one tick.
       sat.p1Progress = Math.max(0, sat.p1Progress + (d1 < 11.5 ? delta : -delta / 2));
@@ -748,13 +748,13 @@ export class MissionManager {
       const d = debris[i];
       const hitDist = d.hitRadius + 2.2;
 
-      if (ship1.shieldCooldown <= 0) {
+      if (!returnedP1 && ship1.shieldCooldown <= 0) {
         _tmpVec.copy(ship1.position).sub(d.mesh.position);
         const dist = _tmpVec.length();
         if (dist < hitDist && dist > 0.001) {
           _tmpVec.divideScalar(dist);
           ship1.position.addScaledVector(_tmpVec, hitDist - dist + 1.4);
-          ship1.speed = Math.max(8, ship1.speed * 0.55);
+          ship1.speed = ship1.speed * 0.55;
           ship1.shieldCooldown = 2.2;
           this.state.debrisHitsP1 += 1;
           this.state.scoreP1 = Math.max(0, this.state.scoreP1 - 25);
@@ -763,13 +763,13 @@ export class MissionManager {
         }
       }
 
-      if (playerCount === 2 && ship2.shieldCooldown <= 0) {
+      if (playerCount === 2 && !returnedP2 && ship2.shieldCooldown <= 0) {
         _tmpVec2.copy(ship2.position).sub(d.mesh.position);
         const dist = _tmpVec2.length();
         if (dist < hitDist && dist > 0.001) {
           _tmpVec2.divideScalar(dist);
           ship2.position.addScaledVector(_tmpVec2, hitDist - dist + 1.4);
-          ship2.speed = Math.max(8, ship2.speed * 0.55);
+          ship2.speed = ship2.speed * 0.55;
           ship2.shieldCooldown = 2.2;
           this.state.debrisHitsP2 += 1;
           this.state.scoreP2 = Math.max(0, this.state.scoreP2 - 25);

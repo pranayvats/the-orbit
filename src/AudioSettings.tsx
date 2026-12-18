@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { soundManager, type MusicTrack } from './game/sound';
 
 type SongResult = { id: string; title: string; artist: string };
@@ -10,7 +10,7 @@ const selectStyle = 'rounded-lg border border-slate-500 bg-slate-950 px-2 py-1.5
 export function AudioSettings({ onBack, videoId, setVideoId }: {
   onBack: () => void;
   videoId: string | null;
-  setVideoId: (id: string | null) => void;
+  setVideoId: (id: string | null, title?: string) => void;
 }) {
   const [settings, setSettings] = useState(() => soundManager.getSettings());
   const [localLabel, setLocalLabel] = useState('');
@@ -19,6 +19,9 @@ export function AudioSettings({ onBack, videoId, setVideoId }: {
   const [searching, setSearching] = useState(false);
   const [videoError, setVideoError] = useState('');
   const audioInput = useRef<HTMLInputElement>(null);
+
+  const pendingSearch = useRef<AbortController | null>(null);
+  useEffect(() => () => pendingSearch.current?.abort(), []);
 
   async function choose(track: MusicTrack, file?: File) {
     if (track !== 'off') setVideoId(null);
@@ -34,6 +37,7 @@ export function AudioSettings({ onBack, videoId, setVideoId }: {
     setVideoError('');
     setResults([]);
     const controller = new AbortController();
+    pendingSearch.current = controller;
     const timeout = window.setTimeout(() => controller.abort(), 10000);
     try {
       const response = await fetch(`/api/music-search?q=${encodeURIComponent(query)}`, {
@@ -55,9 +59,9 @@ export function AudioSettings({ onBack, videoId, setVideoId }: {
     }
   }
 
-  function playSong(id: string) {
+  function playSong(id: string, title: string) {
     void choose('off');
-    setVideoId(id);
+    setVideoId(id, title);
   }
 
   return (
@@ -97,7 +101,7 @@ export function AudioSettings({ onBack, videoId, setVideoId }: {
               {results.map(({ id, title, artist }) => (
                 <li key={id}>
                   <button type="button" className={`${buttonStyle} w-full text-left`}
-                    aria-pressed={id === videoId} onClick={() => playSong(id)}>
+                    aria-pressed={id === videoId} onClick={() => playSong(id, title)}>
                     {title}<span className="block text-xs text-slate-300">{artist}</span>
                   </button>
                 </li>
@@ -106,7 +110,7 @@ export function AudioSettings({ onBack, videoId, setVideoId }: {
           )}
           {videoError && <p role="alert" className="text-sm text-amber-200">{videoError}</p>}
           {videoId && <button type="button" className={buttonStyle} onClick={() => setVideoId(null)}>Stop music</button>}
-          <p className="text-xs text-slate-300">The player stays visible while you fly. If playback does not start, press Play in the player.</p>
+          <p className="text-xs text-slate-300">Drag the handle to move the player. Tap the title to shrink or expand it. If playback does not start, press Play in the player.</p>
         </section>
         {localLabel && <p role="status" className="text-sm text-slate-200">{localLabel}</p>}
         {([

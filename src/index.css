@@ -125,11 +125,13 @@
 }
 .pilot-count small { display: block; font-size: .76em; font-weight: 500; color: #dfecff }
 [data-menu-scope] button { cursor: pointer }
-[data-menu-scope] :is(button,select,input):focus { outline: 3px solid white; outline-offset: 3px; box-shadow: 0 0 0 6px #137ac998 }
+[data-menu-scope] :is(button,select,input):focus-visible { outline: 3px solid white; outline-offset: 3px; box-shadow: 0 0 0 6px #137ac998 }
 [data-menu-scope] button:hover { filter: brightness(1.15) }
+.mission-clock { min-height: 3.25rem; }
+.mission-clock button:focus-visible, .pilot-strip button:focus-visible { outline: 3px solid #f8fafc; outline-offset: 2px; }
 .flight-panel { min-width: 0; display: flex; flex-direction: column; align-items: start; padding: 10px 1.3vw }
 .flight-panel.right { align-items: end }
-.instruments { width: min(100%, 32em); font-size: clamp(15px, 1.14vw, 19px); padding: .46em .84em; border-width: 1px; border-radius: 14px; background: linear-gradient(115deg, #061022fa, #0d1b30f2); box-shadow: 0 3px 16px #0005; pointer-events: auto }
+.instruments { width: min(100%, 34em); font-size: clamp(15px, 1.14vw, 19px); padding: .52em .84em; border-width: 1px; border-radius: 14px; background: linear-gradient(115deg, #061022fa, #0d1b30f2); box-shadow: 0 3px 16px #0005; pointer-events: auto }
 .pilot-strip, .destination, .readouts { display: flex; align-items: center; gap: .64em; line-height: 1.4 }
 .pilot-strip strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.14em }
 .pilot-strip small { color: #b1bfd2 }
@@ -137,6 +139,7 @@
 .points { white-space: nowrap; margin-left: auto; color: #d6e6f8 }
 .points b { color: #82f7cc; font: 800 1.38em 'JetBrains Mono', monospace }
 .destination { border-top: 1px solid #a0c8e62c; margin: .38em 0 .25em; padding-top: .3em; font-size: 1.14em }
+.destination strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .destination b { margin-left: auto; font-size: .78em; letter-spacing: .04em }
 .readouts { justify-content: space-between; font-size: .86em; color: #d1dfed }
 .readouts > span { display: flex; align-items: center; gap: .2em; white-space: nowrap }
@@ -156,7 +159,7 @@
   .instruments { font-size: 13px; padding: 4px 8px }
   .mission-clock { padding: 2px 12px; margin-top: 3px }
   .pilot-cue, .readouts { display: none }
-  #flight-controls-dock { font-size: 11px; padding: 2px }
+  #flight-controls-dock { font-size: 14px; padding: 2px }
 }
 @media (max-width: 600px) {
   .pilot-count button { font-size: 16px; padding: 8px; gap: .25rem }
@@ -170,9 +173,35 @@
   .pilot-cue { top: 62% }
 }
 
-.font-display, .event-name, .pilot-count button > span, .mission-clock > span:first-child {
+@media (min-width: 1600px) {
+  .mission-clock { font-size: 1.05rem; }
+  .flight-panel { padding-inline: 2vw; }
+}
+
+/* Preserve original nicknames and search values while displaying all game text in caps. */
+#root, #root :is(button, input, select, option, textarea), #root input::placeholder {
   text-transform: uppercase;
 }
 .pilot-count button > span { font-family: 'Orbitron', system-ui, sans-serif; letter-spacing: .035em; }
-.pilot-count small { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; text-transform:none; letter-spacing:normal; }
+.pilot-count small { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; letter-spacing:normal; }
 
+
+.music-panel {
+  position:absolute; bottom:12px; right:12px; z-index:70;
+  width:min(96vw,clamp(372px,26vw,560px)); padding:6px;
+  background:#051328f5; border:1px solid #427697; border-radius:14px;
+  box-shadow:0 8px 28px #0006; font-size:14px; font-weight:700;
+}
+.music-panel button { cursor:pointer; padding:6px }
+.music-panel iframe { width:100%; aspect-ratio:16/9; border-radius:9px }
+.music-panel[data-small=true] { width:min(94vw,310px) }
+.music-panel[data-small=true] iframe { position:absolute; visibility:hidden; pointer-events:none; top:0 }
+.launch-pad .credit, .controller-guide-actions small, .destination strong, .mission-clock {
+  font-family:'Orbitron',system-ui,sans-serif; font-weight:700; letter-spacing:.05em;
+}
+.launch-pad h1 { text-shadow:0 3px 24px #62cfff44 }
+.controller-guide-actions small { font-size:clamp(11px,.71vw,14px) }
+.destination b { white-space:nowrap; color:#a9eaff; font-size:.94em }
+.pilot-strip button,.points { flex-shrink:0 }
+.instruments { border-color:#85d6ff61 }
+.launch-pad select { font-weight:700; color:#b8edff }

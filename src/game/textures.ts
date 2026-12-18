@@ -430,7 +430,7 @@ export function createCockpitMfdTexture(
   // Left MFD: Orbital Navigation & Systems Bars
   ctx.fillStyle = accentHex;
   ctx.font = 'bold 15px monospace';
-  ctx.fillText(callsign, 26, 40);
+  ctx.fillText(callsign.toUpperCase(), 26, 40);
   ctx.fillStyle = '#94a3b8';
   ctx.font = '12px monospace';
   ctx.fillText('RCS FUEL', 26, 72);

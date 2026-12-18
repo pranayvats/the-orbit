@@ -361,6 +361,7 @@ export class GameEngine {
     const w = Math.max(this.container.clientWidth, 320);
     const h = Math.max(this.container.clientHeight, 240);
     this.renderer.setSize(w, h);
+    this.applyRenderScale();
     this.updateViewportAspects();
   };
 
@@ -384,7 +385,10 @@ export class GameEngine {
     const quality = GRAPHICS_QUALITY[this.graphicsTier];
     const split = this.playerCount === 2 && (this.mode === 'mission' || this.mode === 'flight-test');
     const scale = split ? quality.splitScale : quality.soloScale;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatioCap) * scale);
+    const pixels = Math.max(1, this.renderer.domElement.clientWidth * this.renderer.domElement.clientHeight);
+    const budget = { low: 1200000, medium: 2100000, high: 3200000, ultra: 4200000 }[this.graphicsTier];
+    const ratio = Math.min(window.devicePixelRatio || 1, quality.pixelRatioCap) * scale;
+    this.renderer.setPixelRatio(Math.min(ratio, Math.sqrt(budget / pixels)));
   }
 
   private handleContextLost = (event: Event) => {
@@ -439,7 +443,7 @@ export class GameEngine {
     const sampled = this.input.poll(undefined, now);
     this.sampled = sampled;
 
-    // Handle Options button / Escape pause toggle cleanly
+    // Handle Options button / P pause toggle cleanly
     if (sampled.pausePressed && (this.mode === 'flight-test' || this.mode === 'mission')) {
       this.togglePause();
     }
@@ -700,7 +704,7 @@ export class GameEngine {
     }
 
     const halfW = Math.floor(w / 2);
-    if (Math.abs(this.camP1.aspect - halfW / h) > 0.001) {
+    if (this.camP1.aspect !== halfW / h || this.camP2.aspect !== (w - halfW) / h) {
       this.camP1.aspect = halfW / h;
       this.camP1.updateProjectionMatrix();
       this.camP2.aspect = (w - halfW) / h;
@@ -778,7 +782,7 @@ export class GameEngine {
         Math.round(this.ship1.position.y),
         Math.round(this.ship1.position.z),
       ],
-      speed: Math.round(this.ship1.speed * 12),
+      speed: Math.round(this.ship1.speed),
       maxSpeed: Math.round(this.ship1.maxSpeed * 12),
       altitude: getShipAltitudeKm(this.ship1),
       score: m.scoreP1,
@@ -808,7 +812,7 @@ export class GameEngine {
         Math.round(this.ship2.position.y),
         Math.round(this.ship2.position.z),
       ],
-      speed: Math.round(this.ship2.speed * 12),
+      speed: Math.round(this.ship2.speed),
       maxSpeed: Math.round(this.ship2.maxSpeed * 12),
       altitude: getShipAltitudeKm(this.ship2),
       score: m.scoreP2,
