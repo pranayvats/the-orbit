@@ -217,7 +217,7 @@ export default function App() {
           <div data-menu-scope="main" className="launch-pad">
             <header>
               <h1 className="font-display">ORBIT<span>ISS RESCUE</span></h1>
-              <p className="credit">Made by Pranay Vats · 8th Grade (C)</p>
+              <p className="credit">Made by Pranay Vats · 8th Grade</p>
             </header>
             <ControllerGuide />
             <div className="pilot-count">
@@ -334,14 +334,15 @@ export default function App() {
 
           <div>
             {/* Center Shared Timer & Quick Actions */}
-            <div className="mission-clock pointer-events-auto mx-auto mt-2 flex w-fit max-w-[95%] flex-wrap items-center justify-center gap-3 rounded-xl border border-sky-300/40 bg-slate-950/95 px-4 py-2 shadow-lg">
+            <div className="mission-clock pointer-events-auto mx-auto mt-2 flex w-fit max-w-[95%] flex-wrap items-center justify-center gap-3 rounded-xl border border-sky-300/60 bg-slate-950/95 px-4 py-2 shadow-[0_4px_24px_rgba(0,0,0,.45)]">
               <span className="text-sm font-bold text-sky-100">
                 {hud.mode === 'mission' ? 'RESCUE MATCH' : 'FLIGHT TEST'}
               </span>
               <span className="text-slate-600" aria-hidden="true">·</span>
               <span
                 data-testid="flight-timer"
-                className={`font-mono-hud text-2xl font-bold ${
+                aria-label={hud.mode === 'mission' ? `Time remaining ${formatTimer(hud.timeRemaining)}` : `Elapsed time ${formatTimer(hud.elapsed)}`}
+                className={`font-mono-hud text-2xl font-bold tabular-nums tracking-wide ${
                   hud.mode === 'mission' && hud.timeRemaining <= 10
                     ? 'text-amber-400'
                     : 'text-white'
@@ -787,6 +788,7 @@ function ControllerGuide() {
         <span><b className="stick-icon">L</b><small>STEER</small></span>
         <span><b className="button-icon">R2</b><small>BOOST</small></span>
         <span><b className="button-icon">L2</b><small>BRAKE</small></span>
+        <span><b className="button-icon">△</b><small>CAMERA</small></span>
         <span><b className="button-icon">OPTIONS</b><small>PAUSE</small></span>
       </div>
     </div>
