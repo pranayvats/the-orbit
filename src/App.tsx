@@ -442,7 +442,7 @@ export default function App() {
               aria-expanded={showControlsBar}
               aria-controls="flight-controls-dock"
               onClick={() => setShowControlsBar((v) => !v)}
-              className="mb-1 rounded-t-lg border border-b-0 border-slate-700 bg-slate-900/90 px-3 py-1.5 text-sm font-bold text-slate-200 hover:text-white"
+              className="mb-1 rounded-lg border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-sm font-bold text-slate-200 hover:text-white"
             >
               {showControlsBar ? 'Hide Controls' : 'Show Controls'}
             </button>
