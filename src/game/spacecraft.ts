@@ -184,8 +184,8 @@ function addCockpitInterior(
       ctx.fillText('ALTITUDE', 26, 145);
       ctx.font = 'bold 20px monospace';
       ctx.fillStyle = accentHex;
-      ctx.fillText(`${speed} m/s`, 26, 104);
-      ctx.fillText(`${altitude} km`, 26, 173);
+      ctx.fillText(`${speed} M/S`, 26, 104);
+      ctx.fillText(`${altitude} KM`, 26, 173);
       ctx.fillRect(417 + radarX, 125 - radarY, 6, 6);
       if (behind) {
         ctx.font = '14px monospace';

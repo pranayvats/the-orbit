@@ -47,7 +47,7 @@ export default function App() {
   const engineRef = useRef<GameEngine | null>(null);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [selectedPlayers, setSelectedPlayers] = useState<PlayerCount>(1);
-  const [showControlsBar, setShowControlsBar] = useState(true);
+  const [showControlsBar, setShowControlsBar] = useState(false);
   const [pauseSubView, setPauseSubView] = useState<PauseSubView>('main');
   const [setup, setSetup] = useState<'mission' | 'flight-test' | null>(null);
   const [editor, setEditor] = useState<0 | 1 | null>(null);
@@ -65,6 +65,10 @@ export default function App() {
     saveGraphicsPreset(preset);
     engineRef.current?.setGraphicsPreset(preset);
   }
+
+  useEffect(() => {
+    if (hud?.mode === 'menu') setShowControlsBar(false);
+  }, [hud?.mode]);
 
   useEffect(startScoreRetries, []);
 
@@ -287,7 +291,7 @@ export default function App() {
               <select
                 value={graphicsPreset}
                 onChange={(event) => updateGraphics(event.target.value as GraphicsPreset)}
-                className="rounded-md border border-slate-600 bg-slate-950 px-3 py-1.5 capitalize"
+                className="rounded-md border border-slate-600 bg-slate-950 px-3 py-1.5"
               >
                 {GRAPHICS_PRESETS.map((preset) => (
                   <option key={preset} value={preset}>{preset === 'ultra' ? 'Ultra · Cinematic' : preset}</option>
@@ -364,7 +368,7 @@ export default function App() {
               <button
                 data-testid="hud-pause-btn"
                 onClick={() => engineRef.current?.togglePause()}
-                title="Pause (Options / Esc)"
+                title="PAUSE (OPTIONS / ESC)"
                 className="flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-700"
               >
                 {hud.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
@@ -456,12 +460,12 @@ export default function App() {
               aria-expanded={showControlsBar}
               aria-controls="flight-controls-dock"
               onClick={() => setShowControlsBar((v) => !v)}
-              className="mb-1 rounded-t-lg border border-b-0 border-slate-700 bg-slate-900/90 px-3 py-1 text-xs font-medium text-slate-300 hover:text-white"
+              className="mb-1 rounded-t-lg border border-b-0 border-slate-700 bg-slate-900/90 px-3 py-1.5 text-sm font-bold text-slate-200 hover:text-white"
             >
               {showControlsBar ? 'Hide Controls' : 'Show Controls'}
             </button>
             {showControlsBar && (
-              <div id="flight-controls-dock" className={`grid w-[96%] max-w-5xl gap-2 rounded-xl border border-slate-700 bg-slate-950/95 p-2 text-xs shadow-lg sm:text-sm ${isSinglePlayer ? '' : 'sm:grid-cols-2'}`}>
+              <div id="flight-controls-dock" className={`grid w-[96%] max-w-5xl gap-2 rounded-xl border border-slate-700 bg-slate-950/95 p-2 text-sm shadow-lg lg:text-base ${isSinglePlayer ? '' : 'sm:grid-cols-2'}`}>
                 <QuickControls player={hud.p1} />
                 {!isSinglePlayer && <QuickControls player={hud.p2} />}
               </div>
@@ -946,7 +950,7 @@ function PlayerHudPanel({
             <span>Targets {player.capsulesCollected}</span>
             <span>Rescues {player.satellitesRescued}</span>
           </>}
-          <span title={player.controller.label} className={player.controller.connected ? 'text-emerald-300' : 'text-amber-300'}>
+          <span title={player.controller.label.toUpperCase()} className={player.controller.connected ? 'text-emerald-300' : 'text-amber-300'}>
             {player.controller.connected ? <Gamepad2 size={17} /> : <Keyboard size={17} />}
             <span className="sr-only" data-testid={`p${player.id}-controller-status`}>{player.controller.label}</span>
           </span>
