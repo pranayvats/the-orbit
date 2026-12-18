@@ -82,9 +82,18 @@
 .station-key span, .event-name { font: 700 14px 'JetBrains Mono', monospace; letter-spacing: .16em; text-transform: uppercase; color: #89dbfd }
 .station-key strong { display: block; font-size: clamp(20px, 2vw, 36px); margin-top: .2rem }
 .launch-pad { width: min(46vw, 652px); margin: auto 0 auto auto; display: grid; gap: clamp(10px, 1.8vh, 25px) }
+.launch-pad header { text-align: right; }
 .launch-pad h1 { font-size: clamp(50px, min(7vw, 11vh), 100px); font-weight: 900; line-height: 1; letter-spacing: .045em; margin: .15em 0 }
 .launch-pad h1 span { display: block; margin: .22em 0 .5em .08em; color: #94defe; font-size: .33em; letter-spacing: .44em }
 .credit { font-size: 14px; color: #cfdeee }
+.controller-guide { display: grid; gap: .65rem; padding: .7rem 0; border-block: 1px solid #8ccdf633; color: #d9ecfa; }
+.controller-guide-title { display: flex; align-items: center; justify-content: flex-end; gap: .45rem; font: 700 .72rem 'JetBrains Mono', monospace; letter-spacing: .13em; color: #8edfff; }
+.controller-guide-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .55rem; }
+.controller-guide-actions span { display: inline-flex; align-items: center; gap: .35rem; }
+.controller-guide-actions small { font: 700 .62rem 'JetBrains Mono', monospace; letter-spacing: .08em; color: #c4d7e9; }
+.stick-icon, .button-icon { display: inline-grid; place-items: center; min-width: 2rem; height: 1.65rem; padding-inline: .28rem; border: 1px solid #81dcff; border-radius: .42rem; background: #12354d; color: #f5fbff; font: 800 .68rem 'JetBrains Mono', monospace; box-shadow: inset 0 1px #ffffff38; }
+.stick-icon { width: 1.65rem; border-radius: 50%; }
+.button-icon { border-color: #ffc978; background: #493119; }
 .objective { font-size: clamp(15px, 1.3vw, 19px); text-wrap: balance; font-weight: 600 }
 .pilot-count { position: relative; isolation: isolate; display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; border-radius: 14px; background: #0a1422dc }
 .pilot-count::before {
@@ -136,6 +145,7 @@
   .hangar { background: #01091799; padding: 12px }
   .station-key { display: none }
   .launch-pad { width: min(100%, 570px); margin: auto; padding: 1rem; background: #041020dc; border-radius: 16px }
+  .launch-pad header, .controller-guide-title, .controller-guide-actions { justify-content: center; text-align: center; }
   .split .instruments { font-size: 13px }
   .split .pilot-strip small, .split .readouts span:nth-child(2) { display: none }
   .split .destination, .split .readouts { flex-wrap: wrap; gap: .35em }
@@ -165,3 +175,4 @@
 }
 .pilot-count button > span { font-family: 'Orbitron', system-ui, sans-serif; letter-spacing: .035em; }
 .pilot-count small { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; text-transform:none; letter-spacing:normal; }
+

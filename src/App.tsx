@@ -214,17 +214,12 @@ export default function App() {
       {/* Main Menu with Player-Count Selection */}
       {hud?.mode === 'menu' && !setup && !contextLost && (
         <div className="hangar">
-          <div className="station-key" aria-hidden="true">
-            <span>01 &nbsp; / &nbsp; LOW EARTH ORBIT</span>
-            <strong>International Space Station</strong>
-          </div>
           <div data-menu-scope="main" className="launch-pad">
             <header>
-              <p className="event-name">Mad About Technology</p>
               <h1 className="font-display">ORBIT<span>ISS RESCUE</span></h1>
               <p className="credit">Made by Pranay Vats · 8th Grade (C)</p>
             </header>
-            <p className="objective">Fly through glowing rings. Rescue satellites. Beat the clock.</p>
+            <ControllerGuide />
             <div className="pilot-count">
               <button data-testid="select-1p-btn" aria-pressed={selectedPlayers === 1}
                 onClick={() => handleSelectPlayers(1)}>
@@ -299,9 +294,6 @@ export default function App() {
                 ))}
               </select>
             </label>
-            <p className="text-sm text-slate-300">
-              D-pad move &nbsp; · &nbsp; ✕ select &nbsp; · &nbsp; ◯ back &nbsp; · &nbsp; L2 or S brake
-            </p>
           </div>
         </div>
       )}
@@ -787,6 +779,20 @@ function ControllerCard({
   );
 }
 
+function ControllerGuide() {
+  return (
+    <div className="controller-guide" aria-label="Controller instructions">
+      <div className="controller-guide-title"><Gamepad2 size={19} /> DUALSHOCK 4 CONTROLS</div>
+      <div className="controller-guide-actions">
+        <span><b className="stick-icon">L</b><small>STEER</small></span>
+        <span><b className="button-icon">R2</b><small>BOOST</small></span>
+        <span><b className="button-icon">L2</b><small>BRAKE</small></span>
+        <span><b className="button-icon">OPTIONS</b><small>PAUSE</small></span>
+      </div>
+    </div>
+  );
+}
+
 const keyboardControls = {
   1: [
     ['Pitch up / down', 'W / F'], ['Turn left / right', 'A / D'],
@@ -1010,3 +1016,4 @@ function ResultCard({
     </div>
   );
 }
+
