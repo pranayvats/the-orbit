@@ -31,7 +31,7 @@
   function pressed(code, now) { return keys[code] || (pulses[code] || 0) > now; }
   window.addEventListener('keydown', function (event) {
     var key = event.keyCode;
-    if (key === 27 && !event.repeat) togglePause();
+    if (key === 80 && !event.repeat) togglePause();
     if (event.target.tagName === 'BUTTON' && key === 32) return;
     if ((key >= 37 && key <= 40) || key === 32 || key === 83) {
       keys[key] = true; event.preventDefault();

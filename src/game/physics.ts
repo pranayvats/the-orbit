@@ -131,6 +131,7 @@ export function updateShipPhysics(
   const cruiseFloor = 12;
 
   if (input.brake > 0.02) {
+    ship.boostRemaining = 0;
     ship.speed -= input.brake * 44 * dt;
   } else if (input.throttle > 0.02) {
     ship.speed += input.throttle * 34 * dt;
@@ -220,7 +221,7 @@ export function updatePlayerCamera(
   _matLook.lookAt(_desiredCamPos, _lookTarget, _upVec);
   _targetCamQuat.setFromRotationMatrix(_matLook);
 
-  if (!ship.camInitialized) {
+  if (!ship.camInitialized || ship.camPos.distanceToSquared(ship.position) < 36) {
     ship.camPos.copy(_desiredCamPos);
     ship.camQuat.copy(_targetCamQuat);
     ship.camInitialized = true;

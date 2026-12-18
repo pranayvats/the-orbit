@@ -185,3 +185,23 @@
 .pilot-count button > span { font-family: 'Orbitron', system-ui, sans-serif; letter-spacing: .035em; }
 .pilot-count small { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; letter-spacing:normal; }
 
+
+.music-panel {
+  position:absolute; bottom:12px; right:12px; z-index:70;
+  width:min(96vw,clamp(372px,26vw,560px)); padding:6px;
+  background:#051328f5; border:1px solid #427697; border-radius:14px;
+  box-shadow:0 8px 28px #0006; font-size:14px; font-weight:700;
+}
+.music-panel button { cursor:pointer; padding:6px }
+.music-panel iframe { width:100%; aspect-ratio:16/9; border-radius:9px }
+.music-panel[data-small=true] { width:min(94vw,310px) }
+.music-panel[data-small=true] iframe { position:absolute; visibility:hidden; pointer-events:none; top:0 }
+.launch-pad .credit, .controller-guide-actions small, .destination strong, .mission-clock {
+  font-family:'Orbitron',system-ui,sans-serif; font-weight:700; letter-spacing:.05em;
+}
+.launch-pad h1 { text-shadow:0 3px 24px #62cfff44 }
+.controller-guide-actions small { font-size:clamp(11px,.71vw,14px) }
+.destination b { white-space:nowrap; color:#a9eaff; font-size:.94em }
+.pilot-strip button,.points { flex-shrink:0 }
+.instruments { border-color:#85d6ff61 }
+.launch-pad select { font-weight:700; color:#b8edff }

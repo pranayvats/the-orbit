@@ -12,7 +12,7 @@ const button = 'rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-s
 
 type Names = [string, string];
 
-export function PilotSetup({ names, count, editor, edit, save, close, launch, flightTest }: {
+export function PilotSetup({ names, count, editor, edit, save, close, launch }: {
   names: Names;
   count: PlayerCount;
   editor: 0 | 1 | null;
@@ -20,10 +20,9 @@ export function PilotSetup({ names, count, editor, edit, save, close, launch, fl
   save: (pilot: 0 | 1, name: string) => void;
   close: () => void;
   launch: () => void;
-  flightTest: boolean;
 }) {
-  const ready = flightTest || readyToFly(names, count);
-  const title = flightTest ? 'Flight test setup' : 'Match setup';
+  const ready = readyToFly(names, count);
+  const title = 'Match setup';
   return (
     <section className="my-auto w-full max-w-lg rounded-2xl border border-slate-600 bg-slate-950 p-5 sm:p-7" aria-label={title}>
       {editor !== null ? (
@@ -31,7 +30,7 @@ export function PilotSetup({ names, count, editor, edit, save, close, launch, fl
       ) : (
         <div data-menu-scope="setup">
           <h2 className="font-display text-2xl font-bold">{title}</h2>
-          <p className="my-3 text-sm text-slate-300">{flightTest ? 'Practice scores stay private. Names are optional.' : 'Each pilot needs a nickname. Your nickname and score will appear on the public leaderboard. Keep your full name private.'}{count === 2 && ' Player 2 can press Cross on their controller to edit theirs.'}</p>
+          <p className="my-3 text-sm text-slate-300">Choose a nickname. It will appear on the public board with your score. Keep your full name private.{count === 2 && ' Player 2 can press Cross on their controller to edit theirs.'}</p>
           <div className="grid gap-3">
             <button type="button" data-menu-default={!ready && !names[0] ? '' : undefined} data-testid="edit-pilot-1" className={button} onClick={() => edit(0)}>
               Player 1 · {names[0] || 'Add name'}
@@ -42,13 +41,11 @@ export function PilotSetup({ names, count, editor, edit, save, close, launch, fl
               </button>
             )}
           </div>
-          {!flightTest && (
             <div className="my-4 grid gap-1 border-l-2 border-sky-400 pl-4 text-sm leading-6 text-slate-200">
               <p><b className="text-sky-300">+100</b> Fly through your glowing ring.</p>
               <p><b className="text-amber-300">+50</b> Collect a star or spacecraft target.</p>
               <p><b className="text-emerald-300">+150</b> Stay by a blinking satellite for 1 second.</p>
             </div>
-          )}
           <div className="mt-5 flex flex-wrap gap-3">
             <button type="button" data-menu-back className={button} onClick={close}>Back</button>
             <button type="button" disabled={!ready} data-menu-default={ready ? '' : undefined} data-testid="launch-match" className="disabled:opacity-40 grow rounded-lg bg-sky-400 px-4 py-3 font-bold text-slate-950" onClick={launch}>Launch</button>

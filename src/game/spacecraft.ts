@@ -61,8 +61,8 @@ function addCockpitInterior(
   disposables.push(mfdTex);
 
   const consoleMat = new THREE.MeshStandardMaterial({
-    color: 0x1e2430,
-    roughness: 0.65,
+    color: 0x293747,
+    roughness: 0.74,
     metalness: 0.45,
   });
   const mfdMat = new THREE.MeshBasicMaterial({
@@ -210,7 +210,7 @@ function buildCrewDragonModel(
   const whiteHullMat = new THREE.MeshStandardMaterial({
     color: 0xf4f6f8,
     map: hullTex,
-    roughness: 0.61,
+    roughness: 0.53,
     metalness: 0.14,
   });
   const darkCarbonMat = new THREE.MeshStandardMaterial({
@@ -231,10 +231,10 @@ function buildCrewDragonModel(
   });
   const windowMat = new THREE.MeshPhysicalMaterial({
     color: 0x738999,
-    roughness: 0.14,
+    roughness: 0.18,
     metalness: 0.1,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
+    clearcoatRoughness: 0.12,
     transparent: true,
     opacity: isSoftwareGl ? 0.45 : 0.62,
     depthWrite: false,
@@ -473,7 +473,7 @@ function buildOrionMpcmModel(
   const crewHullMat = new THREE.MeshStandardMaterial({
     color: 0xeff2f6,
     map: hullTex,
-    roughness: 0.58,
+    roughness: 0.51,
     metalness: 0.25,
   });
   const kaptonGoldMat = new THREE.MeshStandardMaterial({
@@ -499,10 +499,10 @@ function buildOrionMpcmModel(
   });
   const windowMat = new THREE.MeshPhysicalMaterial({
     color: 0xfde68a,
-    roughness: 0.14,
+    roughness: 0.18,
     metalness: 0.1,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
+    clearcoatRoughness: 0.12,
     transparent: true,
     opacity: isSoftwareGl ? 0.45 : 0.62,
     depthWrite: false,
