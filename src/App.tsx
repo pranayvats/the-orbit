@@ -212,7 +212,6 @@ export default function App() {
           <div data-menu-scope="main" className="launch-pad">
             <header>
               <h1 className="font-display">ORBIT<span>ISS RESCUE</span></h1>
-              <p className="credit">MADE BY PRANAY VATS · 8TH GRADE</p>
             </header>
             <ControllerGuide />
             <div className="pilot-count">
