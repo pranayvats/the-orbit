@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markSurface } from './orbitalMaterials';
 import {
   createCockpitMfdTexture,
   createSolarPanelTexture,
@@ -26,6 +27,21 @@ export function createSpacecraftModel(
   return playerId === 1
     ? buildCrewDragonModel(isSoftwareGl, maxAnisotropy)
     : buildOrionMpcmModel(isSoftwareGl, maxAnisotropy);
+}
+
+// One instanced draw for docking alignment tabs, not a group of individual meshes.
+function addDockingTabs(root: THREE.Group, z: number, radius: number, material: THREE.Material,
+  disposables: Array<{ dispose: () => void }>) {
+  const geo = new THREE.BoxGeometry(0.12, 0.075, 0.085);
+  const tabs = new THREE.InstancedMesh(geo, material, 12);
+  const matrix = new THREE.Matrix4();
+  for (let i = 0; i < 12; i++) {
+    const angle = i * Math.PI / 6;
+    tabs.setMatrixAt(i, matrix.makeRotationZ(angle).setPosition(radius * Math.cos(angle), radius * Math.sin(angle), z));
+  }
+  tabs.userData.orbitalDetail = true;
+  root.add(tabs);
+  disposables.push(geo, tabs);
 }
 
 // Recessed thermal plate and radial fasteners seen from the chase camera.
@@ -262,6 +278,12 @@ function buildCrewDragonModel(
     navGreenMat,
     navRedMat,
   );
+
+  markSurface(whiteHullMat, 'ceramic');
+  markSurface(darkCarbonMat, 'heatshield');
+  markSurface(titaniumMat, 'metal');
+  markSurface(solarMat, 'solar');
+  addDockingTabs(root, -2.57, 0.52, titaniumMat, disposables);
 
   // 1. Sculpted Dragon Pressurized Capsule (points forward along -Z)
   const capPts = [
@@ -530,6 +552,13 @@ function buildOrionMpcmModel(
     navRedMat,
   );
 
+  markSurface(crewHullMat, 'ceramic');
+  markSurface(kaptonGoldMat, 'foil');
+  markSurface(avcoatMat, 'heatshield');
+  markSurface(titaniumMat, 'metal');
+  markSurface(solarMat, 'solar');
+  addDockingTabs(root, -2.55, 0.48, titaniumMat, disposables);
+
   // 1. Authentic Orion Blunt-Body Conical Crew Module (pointing forward -Z)
   const orionPts = [
     new THREE.Vector2(0.0, 2.25), // Forward docking ring
@@ -720,3 +749,4 @@ function buildOrionMpcmModel(
     dispose: () => disposables.forEach((d) => d.dispose()),
   };
 }
+

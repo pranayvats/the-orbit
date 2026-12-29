@@ -1,5 +1,6 @@
 import { newMatchId } from './leaderboard';
 import * as THREE from 'three';
+import { OrbitalMaterialDetail, createOrbitalEnvironment } from './orbitalMaterials';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GRAPHICS_QUALITY, type GraphicsPreset, type GraphicsTier } from './graphics';
 import { InputManager, type InputSampleResult } from './input';
@@ -78,6 +79,8 @@ export class GameEngine {
   private pilotNames = ['Player 1', 'Player 2'];
   private isSoftwareGl: boolean;
   private environment: THREE.WebGLRenderTarget;
+  private orbitalMaterials: OrbitalMaterialDetail;
+  private orbitalReflections = false;
 
   private mode: GameMode = 'menu';
   private activePlayMode: 'flight-test' | 'mission' = 'mission';
@@ -169,6 +172,7 @@ export class GameEngine {
     this.ship2Model = createSpacecraftModel(2, this.isSoftwareGl, maxAnisotropy);
     this.scene.add(this.ship1Model.root);
     this.scene.add(this.ship2Model.root);
+    this.orbitalMaterials = new OrbitalMaterialDetail([this.world.issGroup, this.ship1Model.root, this.ship2Model.root], maxAnisotropy);
 
     this.particles1 = new ThrusterParticleSystem(this.scene, 0x7dd3fc);
     this.particles2 = new ThrusterParticleSystem(this.scene, 0xfdba74);
@@ -196,6 +200,9 @@ export class GameEngine {
   }
 
   private createEnvironment() {
+    if (this.orbitalReflections) {
+      try { return createOrbitalEnvironment(this.renderer); } catch { /* Retain the original environment if HDR is unavailable. */ }
+    }
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const room = new RoomEnvironment();
     try {
@@ -374,6 +381,16 @@ export class GameEngine {
   private applyGraphicsTier(tier: GraphicsTier) {
     this.graphicsTier = tier;
     const quality = GRAPHICS_QUALITY[tier];
+    const reflections = (tier === 'high' || tier === 'ultra') && !this.isSoftwareGl;
+    if (this.orbitalReflections !== reflections) {
+      this.orbitalReflections = reflections;
+      const previous = this.environment;
+      this.environment = this.createEnvironment();
+      this.scene.environment = this.environment.texture;
+      previous.dispose();
+    }
+    this.scene.environmentIntensity = reflections ? 0.64 : 0.46;
+    this.orbitalMaterials.setTier(tier);
     this.renderer.shadowMap.enabled = quality.shadows && !this.isSoftwareGl;
     this.world.setGraphics(tier);
     this.particles1.setBudget(quality.particles);
@@ -673,7 +690,7 @@ export class GameEngine {
       }
       model.canopyGlass.visible = visible;
       model.cockpitOccluders.forEach((object) => {
-        object.visible = visible && (object !== model.shieldBubble ||
+        object.visible = visible && (!object.userData.orbitalDetail || this.graphicsTier === 'high' || this.graphicsTier === 'ultra') && (object !== model.shieldBubble ||
           (model === this.ship1Model ? this.ship1 : this.ship2).shieldCooldown > 0);
       });
     };
@@ -871,6 +888,7 @@ export class GameEngine {
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.input.detach();
     soundManager.dispose();
+    this.orbitalMaterials.dispose();
     this.world.dispose();
     this.missions.dispose();
     this.ship1Model.dispose();
@@ -885,3 +903,4 @@ export class GameEngine {
     }
   }
 }
+

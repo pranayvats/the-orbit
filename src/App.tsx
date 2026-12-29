@@ -284,7 +284,7 @@ export default function App() {
                 className="rounded-md border border-slate-600 bg-slate-950 px-3 py-1.5"
               >
                 {GRAPHICS_PRESETS.map((preset) => (
-                  <option key={preset} value={preset}>{preset === 'ultra' ? 'Ultra · Cinematic' : preset}</option>
+                  <option key={preset} value={preset}>{preset === 'ultra' ? 'Ultra · Orbital HDR' : preset === 'high' ? 'High · Enhanced materials' : preset === 'auto' ? 'Auto · Recommended' : preset === 'low' ? 'Low · Performance' : 'Medium'}</option>
                 ))}
               </select>
             </label>
@@ -998,4 +998,5 @@ function ResultCard({
     </div>
   );
 }
+
 
