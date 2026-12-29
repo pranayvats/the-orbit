@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markSurface } from './orbitalMaterials';
 import { GRAPHICS_QUALITY, type GraphicsTier } from './graphics';
 import {
   createCloudTexture,
@@ -236,11 +237,11 @@ export function createOrbitalWorld(
 `,
       )
       .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
-         if (uSurfaceDetail > 0.5) {
+         if (uSurfaceDetail > 0.0) {
            vec3 eye = normalize(vViewPosition);
            vec3 sunView = normalize(mat3(viewMatrix) * uSunDir);
            float glint = pow(max(0.0, dot(normalize(eye + sunView), normal)), 160.0);
-           totalEmissiveRadiance += vec3(0.38, 0.54, 0.64) * glint * ocean
+           totalEmissiveRadiance += vec3(0.38, 0.54, 0.64) * glint * ocean * uSurfaceDetail
              * smoothstep(0.0, 0.28, dot(normalize(vEarthWorldNormal), uSunDir)) * uPhotographic;
          }`);
   };
@@ -460,6 +461,13 @@ function buildRealisticISS(
     darkPortMat,
   );
 
+  markSurface(moduleWhiteMat, 'ceramic');
+  markSurface(trussMetalMat, 'metal');
+  markSurface(kaptonMat, 'foil');
+  markSurface(solarMat, 'solar');
+  markSurface(radiatorMat, 'ceramic');
+  markSurface(darkPortMat, 'metal');
+
   // 1. Integrated Truss Structure (ITS) — Port & Starboard main girder spine (along X)
   const mainTrussGeo = new THREE.BoxGeometry(44, 0.56, 0.70);
   const crossBraceGeo = new THREE.BoxGeometry(0.15, 1.15, 1.25);
@@ -638,6 +646,34 @@ function buildRealisticISS(
     iss.add(zWing);
   }
 
+  // EVA handholds around the station's cylindrical lab modules. One shared
+  // instanced draw, with no changes to docking areas, collision bounds or path.
+  const railGeo = new THREE.BoxGeometry(0.07, 0.07, 0.61);
+  const rails = new THREE.InstancedMesh(railGeo, trussMetalMat, 48);
+  const supportGeo = new THREE.BoxGeometry(0.19, 0.065, 0.08);
+  const supports = new THREE.InstancedMesh(supportGeo, trussMetalMat, 96);
+  const railTransform = new THREE.Matrix4();
+  let railIndex = 0;
+  for (const center of [-7.2, -3.5, 4, 8.6]) {
+    const radius = center === -7.2 ? 1.22 : 1.12;
+    for (const angle of [Math.PI / 6, Math.PI * 5 / 6, Math.PI * 7 / 6, Math.PI * 11 / 6]) {
+      for (const z of [-0.75, 0, 0.75]) {
+        railTransform.makeRotationZ(angle).setPosition(
+          Math.cos(angle) * (radius + 0.13), -0.35 + Math.sin(angle) * (radius + 0.13), center + z);
+        rails.setMatrixAt(railIndex, railTransform);
+        for (const offset of [-0.27, 0.27]) {
+          railTransform.setPosition(
+            Math.cos(angle) * (radius + 0.055), -0.35 + Math.sin(angle) * (radius + 0.055), center + z + offset);
+          supports.setMatrixAt(railIndex * 2 + Number(offset > 0), railTransform);
+        }
+        railIndex++;
+      }
+    }
+  }
+  rails.userData.orbitalDetail = supports.userData.orbitalDetail = true;
+  iss.add(rails, supports);
+  disposables.push(railGeo, rails, supportGeo, supports);
+
   // Module ribs and radiator folds share instanced draws on both viewports.
   const ribGeo = new THREE.TorusGeometry(1.12, 0.035, 5, 16);
   const ribs = new THREE.InstancedMesh(ribGeo, radiatorMat, 9);
@@ -763,3 +799,4 @@ function buildRealisticDebris(
 
   return debrisList;
 }
+

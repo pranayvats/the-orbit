@@ -209,12 +209,14 @@ class SoundManager {
     osc.connect(gain);
     gain.connect((channel === 'ring' ? this.ringBus : channel === 'music' ? this.musicGain : this.effectsBus) ?? this.masterGain);
 
+    osc.onended = () => { osc.disconnect(); gain.disconnect(); };
     osc.start(now);
     osc.stop(now + duration + 0.02);
   }
 
   public playCameraSwitch() {
-    this.playTone(520, 0.08, 'triangle', 0.1, 0, 760);
+    this.playTone(520, 0.08, 'triangle', 0.065, 0, 760);
+    this.playTone(920, 0.09, 'sine', 0.035, 0.04, 620);
   }
 
   public playMenuMove() {
@@ -228,8 +230,10 @@ class SoundManager {
   }
 
   public playRingPass() {
+    // A gentle launch-like sweep and bright confirmation, both on the ring bus.
+    this.playTone(160, 0.23, 'sine', 0.065, 0, 350, 'ring');
     [659.25, 783.99, 1046.5].forEach((note, index) => {
-      this.playTone(note, 0.26 + index * 0.08, 'sine', 0.125, index * 0.07, undefined, 'ring');
+      this.playTone(note, 0.26 + index * 0.08, 'sine', 0.095, index * 0.07, undefined, 'ring');
       this.playTone(note * 2, 0.15, 'sine', 0.025, index * 0.07, undefined, 'ring');
     });
   }
@@ -242,7 +246,8 @@ class SoundManager {
   }
 
   public playShieldBump() {
-    this.playTone(220, 0.18, 'triangle', 0.14, 0, 110);
+    this.playTone(220, 0.18, 'triangle', 0.105, 0, 110);
+    this.playTone(95, 0.22, 'sine', 0.06, 0, 48);
   }
 
   public playMatchStart() {
@@ -260,3 +265,4 @@ class SoundManager {
 }
 
 export const soundManager = new SoundManager();
+
